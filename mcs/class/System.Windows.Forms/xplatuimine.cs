@@ -2923,7 +2923,9 @@ public class XplatUIMine : XplatUIDriver
     }
     (int X, int Y) GetParent2(Hwnd hw)
     {
-        if (hw.Parent == null)
+        // read once: a window that closes loses its parent, while the compositor asks where it is
+        var above = hw.Parent;
+        if (above == null)
         {
             var frm = Control.FromHandle(hw.ClientWindow) as Form;
 
@@ -2939,7 +2941,7 @@ public class XplatUIMine : XplatUIDriver
 
             return (hw.X, hw.Y);
         }
-        var parent = GetParent2(hw.Parent);
+        var parent = GetParent2(above);
         return (hw.X  + parent.X, hw.Y + parent.Y);
 
     }

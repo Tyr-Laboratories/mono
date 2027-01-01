@@ -748,8 +748,9 @@ namespace System.Windows.Forms
 					return false;
 				}
 
-				if (parent != null) {
-					return parent.Enabled;
+				var above = parent; // read once, see GetParent2
+				if (above != null) {
+					return above.Enabled;
 				}
 
 				return true;
@@ -850,8 +851,9 @@ namespace System.Windows.Forms
 					return false;
 				}
 
-				if (parent != null) {
-					return parent.Mapped;
+				var above = parent; // read once, see GetParent2
+				if (above != null) {
+					return above.Mapped;
 				}
 
 				return true;
