@@ -208,6 +208,12 @@ namespace System.Windows.Forms
         /// <summary>Whether the client area has been painted. For the thread that draws the frames.</summary>
         public bool HasClient => chipSurface != null || _hwndbmp != null;
 
+        /// <summary>
+        /// The size of the client area as last painted on the chip. It is behind the window's when that has just
+        /// grown. For the thread that draws the frames.
+        /// </summary>
+        public SKSizeI Painted => chipSurface == null ? SKSizeI.Empty : new SKSizeI((int)chipArea.Width, (int)chipArea.Height);
+
         /// <summary>Draws the client area as last painted. For the thread that draws the frames.</summary>
         public void DrawClient(SKCanvas canvas, float x, float y)
         {
