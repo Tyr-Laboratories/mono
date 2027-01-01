@@ -1645,7 +1645,7 @@ public class XplatUIMine : XplatUIDriver
         {
             //dc = Graphics.FromSKImage(paint_hwnd.hwndbmpNC);//Graphics.FromHwnd(paint_hwnd.whole_window);
             var pic = new SKPictureRecorder();
-            var newcanvas = pic.BeginRecording(SKRect.Empty);
+            var newcanvas = pic.BeginRecording(SKRect.Create(hwnd.width, hwnd.height));
             dc = Graphics.FromCanvas(newcanvas);
 
             Rectangle invalid;
