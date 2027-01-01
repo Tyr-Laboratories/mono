@@ -5553,7 +5553,7 @@ namespace System.Windows.Forms
 
 		private void WmMouseWheel (ref Message m) {
 			DefWndProc(ref m);
-			OnMouseWheel (new MouseEventArgs (FromParamToMouseButtons ((long) m.WParam), 
+			OnMouseWheel (new HandledMouseEventArgs (FromParamToMouseButtons ((long) m.WParam), 
 				mouse_clicks, LowOrder ((int) m.LParam.ToInt32 ()), HighOrder ((int) m.LParam.ToInt32 ()), 
 				HighOrder((long)m.WParam)));
 		}

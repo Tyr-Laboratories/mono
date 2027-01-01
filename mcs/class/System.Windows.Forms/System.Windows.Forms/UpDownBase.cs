@@ -740,6 +740,10 @@ namespace System.Windows.Forms
 
 		protected override void OnMouseWheel (MouseEventArgs e)
 		{
+			base.OnMouseWheel (e);
+			if (e is HandledMouseEventArgs { Handled: true })
+				return;
+
 			if (e.Delta > 0)
 				UpButton();
 			else if (e.Delta < 0)

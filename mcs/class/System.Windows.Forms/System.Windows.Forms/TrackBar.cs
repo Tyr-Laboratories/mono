@@ -586,7 +586,7 @@ namespace System.Windows.Forms
 		{
 			base.OnMouseWheel (e);
 			
-			if (!Enabled) return;
+			if (!Enabled || e is HandledMouseEventArgs { Handled: true }) return;
     			
 			if (e.Delta > 0)
 				SmallDecrement ();
