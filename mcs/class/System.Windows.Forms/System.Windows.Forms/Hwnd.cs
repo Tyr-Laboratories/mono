@@ -69,6 +69,7 @@ namespace System.Windows.Forms
 		public Rectangle	nc_invalid;
 		public bool		expose_pending;
 		public bool		nc_expose_pending;
+		public bool		expose_missed;		// it was to be painted while it was hidden
 		internal bool		configure_pending;
 		public bool		resizing_or_moving; // Used by the X11 backend to track form resize/move
 		internal bool		reparented;

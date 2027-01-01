@@ -1473,6 +1473,7 @@ public class XplatUIMine : XplatUIDriver
         if (visible)
         {
             MapWindow(hwnd, WindowType.Both);
+            ExposeMissed();
 
             if (Control.FromHandle(handle) is Form)
             {
@@ -1497,6 +1498,22 @@ public class XplatUIMine : XplatUIDriver
         PaintPending = true;
 
         return true;
+    }
+
+    // Paints what was to be painted while it was hidden. A tab that grew while another one was open would stay bare
+    // in its new part. To be called when a window is shown, for it and for those on it.
+    void ExposeMissed()
+    {
+        List<Hwnd> missed;
+        lock (Hwnd.windows)
+            missed = Hwnd.windows.Values.OfType<Hwnd>().Where(w => w.expose_missed && w.Mapped).Distinct().ToList();
+        foreach (var hwnd in missed)
+        {
+            hwnd.expose_missed = false;
+            AddExpose(hwnd, true, 0, 0, hwnd.Width, hwnd.Height);
+            if (hwnd.WholeWindow != hwnd.ClientWindow)
+                AddExpose(hwnd, false, 0, 0, hwnd.Width, hwnd.Height);
+        }
     }
 
     public override bool IsVisible(IntPtr handle)
@@ -2693,6 +2710,7 @@ public class XplatUIMine : XplatUIDriver
                     {
                         if (!hwnd.Mapped)
                         {
+                            hwnd.expose_missed = true;
                             if (client)
                             {
                                 hwnd.expose_pending = false;
