@@ -82,7 +82,8 @@ namespace System.Windows.Forms
 		public bool		fixed_size;
 		public bool		zombie; /* X11 only flag.  true if the X windows have been destroyed but we haven't been Disposed */
 		public bool		topmost; /* X11 only. */
-		public int		shown; // counts up with each window that is shown
+		public int		shown; // counts up with each window that is shown or brought to the front
+		public (IntPtr after, bool top, bool bottom) zorder;
 		internal Region		user_clip;
         public XEventQueue	queue;
         public WindowExStyles	initial_ex_style;

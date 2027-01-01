@@ -734,6 +734,20 @@ public class XplatUIMine : XplatUIDriver
 
     int windows_shown;
 
+    // Puts a window over the others of its kind, and what it owns over it. See WindowsInOrder.
+    void Raise(Hwnd hwnd)
+    {
+        // a dialog can outlive the one under it
+        if (hwnd == null)
+            return;
+        hwnd.shown = ++windows_shown;
+        if (Control.FromHandle(hwnd.Handle) is Form form)
+            foreach (var owned in form.OwnedForms.Where(f => f.IsHandleCreated)
+                         .Select(f => Hwnd.ObjectFromHandle(f.Handle)).OrderBy(w => w.shown).ToArray())
+                Raise(owned);
+        PaintPending = true;
+    }
+
     void MapWindow(Hwnd hwnd, WindowType windows)
     {
         if (!hwnd.mapped)
@@ -795,7 +809,7 @@ public class XplatUIMine : XplatUIDriver
                 }
             }
 
-            hwnd.shown = ++windows_shown;
+            Raise(hwnd);
             hwnd.mapped = true;
 
             if (f != null)
@@ -2036,6 +2050,7 @@ public class XplatUIMine : XplatUIDriver
         Hwnd hwnd;
 
         hwnd = Hwnd.ObjectFromHandle(handle);
+        Raise(hwnd);
 
         XEventQueue q = null;
         lock (unattached_timer_list)
@@ -2802,12 +2817,14 @@ public class XplatUIMine : XplatUIDriver
         return NativeWindow.WndProc(msg.hwnd, msg.message, msg.wParam, msg.lParam);
     }
 
-    private Dictionary<IntPtr, ( IntPtr afterhwnd, bool top, bool bottom)> zorder =
-        new Dictionary<IntPtr, ( IntPtr afterhwnd, bool top, bool bottom)>();
     public override bool SetZOrder(IntPtr hWnd, IntPtr AfterhWnd, bool Top, bool Bottom)
     {
-        var item = (AfterhWnd, Top, Bottom);
-        zorder[hWnd] = item;
+        var hwnd = Hwnd.ObjectFromHandle(hWnd);
+        if (hwnd == null)
+            return false;
+        hwnd.zorder = (AfterhWnd, Top, Bottom);
+        if (hwnd.parent == null && AfterhWnd == IntPtr.Zero && !Bottom)
+            Raise(hwnd);
         return true;
     }
 
@@ -2817,9 +2834,7 @@ public class XplatUIMine : XplatUIDriver
     /// <returns></returns>
     public (IntPtr afterhwnd, bool top, bool bottom) GetZOrder(IntPtr handle)
     {
-        if(zorder.ContainsKey(handle))
-            return zorder[handle];
-        return (IntPtr.Zero, false, false);
+        return Hwnd.ObjectFromHandle(handle)?.zorder ?? default;
     }
 
 
@@ -3665,9 +3680,10 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
     }
 
     /// <summary>
-    /// The windows that lie in no other, the lowest first: the forms as they were opened, then those that stay on
-    /// top with what they own, and then menus, lists and tips, a submenu over its menu. A host draws them in this
-    /// order, and the mouse is for the last one that is under it. Any thread may call it.
+    /// The windows that lie in no other, the lowest first: the main form, the other forms, those that stay on top
+    /// with what they own, and then menus, lists and tips. Of each kind the one that was shown or raised last is
+    /// the highest, and what waits for a dialog lies under it. A host draws them in this order, and the mouse is
+    /// for the last one that is under it. Any thread may call it.
     /// </summary>
     public static List<Hwnd> WindowsInOrder()
     {
@@ -3679,16 +3695,24 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
             windows = Hwnd.windows.Values.Cast<Hwnd>()
                 .Where(w => w.parent == null && w.Mapped && w.Visible && !w.zombie).Distinct().ToList();
         bool StaysOnTop(Form form) => form != null && (form.TopMost || StaysOnTop(form.Owner));
-        int Order(Hwnd window)
+        int Opened(Hwnd window) => Array.IndexOf(forms, Control.FromHandle(window.client_window) as Form);
+        int Kind(Hwnd window)
         {
-            var form = Array.IndexOf(forms, Control.FromHandle(window.client_window) as Form);
+            var form = Opened(window);
             if (form < 0)
-                return window.topmost ? int.MaxValue : -1;
-            return StaysOnTop(forms[form]) ? forms.Length + form : form;
+                return window.topmost ? 3 : -1;
+            // the first one is as large as the screen, and would hide the others for good
+            return form == 0 ? 0 : StaysOnTop(forms[form]) ? 2 : 1;
         }
-        // of two menus, the one that was shown last is the one that the other has opened
-        return windows.Select(window => (window, order: Order(window))).Where(w => w.order >= 0)
-            .OrderBy(w => w.order).ThenBy(w => w.window.shown).Select(w => w.window).ToList();
+        return windows.Select(window => (window, kind: Kind(window))).Where(w => w.kind >= 0)
+            .OrderBy(w => w.kind)
+#if LIBDESKTOP
+            .ThenBy(w => w.window.Enabled)
+#else
+            // the phones' host draws the forms as they were opened
+            .ThenBy(w => Opened(w.window))
+#endif
+            .ThenBy(w => w.window.shown).Select(w => w.window).ToList();
     }
 
     // what the mouse is for at this place, or nothing. A tip lets it through.
@@ -3924,6 +3948,9 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
 
                     if (form != null)
                     {
+                        if (message == Msg.WM_LBUTTONDOWN || message == Msg.WM_MBUTTONDOWN || message == Msg.WM_RBUTTONDOWN)
+                            Raise(Hwnd.ObjectFromHandle(form.Handle));
+
                         XplatUI.driver.ScreenToClient(form.Handle, ref x, ref y);
 
                         ctl = XplatUIMine.FindControlAtPoint(form, new Point(x, y));
