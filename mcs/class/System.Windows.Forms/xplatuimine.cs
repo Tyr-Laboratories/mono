@@ -810,7 +810,7 @@ public class XplatUIMine : XplatUIDriver
             }
 
             Raise(hwnd);
-            changes++;
+            Interlocked.Increment(ref changes);
             hwnd.mapped = true;
 
             if (f != null)
@@ -860,7 +860,7 @@ public class XplatUIMine : XplatUIDriver
                 //XUnmapWindow(DisplayHandle, hwnd.whole_window);
             }
 
-            changes++;
+            Interlocked.Increment(ref changes);
             hwnd.mapped = false;
 
             if (f != null)
@@ -1027,7 +1027,7 @@ public class XplatUIMine : XplatUIDriver
             return;
         }
 
-        changes++;
+        Interlocked.Increment(ref changes);
 
         DriverDebug("Destroying window {0}", XplatUI.Window(hwnd.client_window));
 
@@ -1551,7 +1551,7 @@ public class XplatUIMine : XplatUIDriver
         Hwnd hwnd;
 
         hwnd = Hwnd.ObjectFromHandle(handle);
-        changes++;
+        Interlocked.Increment(ref changes);
         hwnd.parent = Hwnd.ObjectFromHandle(parent);
 
         //lock (XlibLock)
