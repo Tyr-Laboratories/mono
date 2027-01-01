@@ -209,9 +209,7 @@ namespace System.Windows.Forms {
 			}
 
 			set {
-				if (current == value)
-					return;
-				
+				// even if it is the same: a control may have set another one since
 				current = value;
 				if (current == null){
 					// FIXME - define and set empty cursor

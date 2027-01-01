@@ -1232,17 +1232,17 @@ namespace System.Windows.Forms {
 		// excessive round trips to the clipboard owner and forces multiple, unnecessary
 		// data conversions to be performed by the clipboard owner.
 
-		internal delegate IDataObject ClipboardGetContentDG (bool primary_selection);
-		internal static ClipboardGetContentDG ClipboardGetContent;
+		public delegate IDataObject ClipboardGetContentDG (bool primary_selection);
+		public static ClipboardGetContentDG ClipboardGetContent;
 
-		internal delegate string[] ClipboardGetFormatsDG (bool primary_selection);
-		internal static ClipboardGetFormatsDG ClipboardGetFormats;
+		public delegate string[] ClipboardGetFormatsDG (bool primary_selection);
+		public static ClipboardGetFormatsDG ClipboardGetFormats;
 
-		internal delegate void ClipboardSetContentDG (bool primary_selection, object data, bool copy);
-		internal static ClipboardSetContentDG ClipboardSetContent;
+		public delegate void ClipboardSetContentDG (bool primary_selection, object data, bool copy);
+		public static ClipboardSetContentDG ClipboardSetContent;
 
-		internal delegate void ClipboardClearDG (bool primary_selection);
-		internal static ClipboardClearDG ClipboardClear;
+		public delegate void ClipboardClearDG (bool primary_selection);
+		public static ClipboardClearDG ClipboardClear;
 		#endregion      // alternative Clipboard API
 
 		[DllImport ("libc")]

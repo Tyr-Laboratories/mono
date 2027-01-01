@@ -147,7 +147,14 @@ public class XplatUIMine : XplatUIDriver
         scroll_height = 0;//Win32GetSystemMetrics(SystemMetrics.SM_CYHSCROLL);
         scroll_width = 0;//Win32GetSystemMetrics(SystemMetrics.SM_CXVSCROLL);
 
-        Caret.Timer = new Timer();
+        Caret.Timer = new Timer { Interval = 500 };
+        Caret.Timer.Tick += (sender, e) =>
+        {
+            if (Caret.On)
+                HideCaret();
+            else
+                ShowCaret();
+        };
         Keyboard = new keyboardimp();
 
         timer_list = new Hashtable();
@@ -2683,17 +2690,6 @@ public class XplatUIMine : XplatUIDriver
                     DriverDebug("GetMessage(): Window {0:X} Exposed area {1},{2} {3}x{4}",
                         hwnd.client_window.ToInt32(), xevent.ExposeEvent.x, xevent.ExposeEvent.y,
                         xevent.ExposeEvent.width, xevent.ExposeEvent.height);
-                    if (Caret.Visible == true)
-                    {
-                        Caret.Paused = true;
-                        HideCaret();
-                    }
-
-                    if (Caret.Visible == true)
-                    {
-                        ShowCaret();
-                        Caret.Paused = false;
-                    }
                     msg.message = Msg.WM_PAINT;
                     break;
                 }
@@ -2806,19 +2802,26 @@ public class XplatUIMine : XplatUIDriver
         throw new NotImplementedException();
     }
 
+    /// <summary>
+    /// The shape that the pointer should have now. As on Windows, the last one that a control or a program
+    /// set counts, and the next move of the mouse asks the control under it again.
+    /// </summary>
+    public static StdCursor Pointer { get; private set; }
+
     public override void SetCursor(IntPtr hwnd, IntPtr cursor)
     {
-        //throw new NotImplementedException();
+        OverrideCursor(cursor);
     }
 
     public override void ShowCursor(bool show)
     {
-        throw new NotImplementedException();
+        // the host's pointer is always seen
     }
 
     public override void OverrideCursor(IntPtr cursor)
     {
-        //throw new NotImplementedException();
+        // a pointer made from a picture has no handle, see DefineCursor
+        Pointer = cursor == IntPtr.Zero ? StdCursor.Default : (StdCursor)((int)cursor - 1);
     }
 
     public override IntPtr DefineCursor(Bitmap bitmap, Bitmap mask, Color cursor_pixel, Color mask_pixel, int xHotSpot, int yHotSpot)
@@ -2829,8 +2832,7 @@ public class XplatUIMine : XplatUIDriver
 
     public override IntPtr DefineStdCursor(StdCursor id)
     {
-        //throw new NotImplementedException();
-        return IntPtr.Zero;
+        return (IntPtr)(id + 1);
     }
 
     public override Bitmap DefineStdCursorBitmap(StdCursor id)
@@ -3144,25 +3146,30 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
         }
     }
     void ShowCaret() {
-        if ((Caret.gc == IntPtr.Zero) || Caret.On) {
-            return;
-        }
         Caret.On = true;
-
-       // lock (XlibLock) {
-            //XDrawLine(DisplayHandle, Caret.Window, Caret.gc, Caret.X, Caret.Y, Caret.X, Caret.Y + Caret.Height);
-       // }
+        PaintPending = true;
     }
 
     void HideCaret() {
-        if ((Caret.gc == IntPtr.Zero) || !Caret.On) {
-            return;
-        }
         Caret.On = false;
+        PaintPending = true;
+    }
 
-       // lock (XlibLock) {
-           // XDrawLine(DisplayHandle, Caret.Window, Caret.gc, Caret.X, Caret.Y, Caret.X, Caret.Y + Caret.Height);
-       // }
+    /// <summary>
+    /// Where the host draws the text cursor in this frame. False while it is not to be seen.
+    /// </summary>
+    public static bool TextCursor(out Rectangle onScreen)
+    {
+        var caret = Caret;
+        onScreen = new Rectangle(caret.X, caret.Y, caret.Width, caret.Height);
+        var window = caret.On ? Hwnd.ObjectFromHandle(caret.Hwnd) : null;
+        if (window == null || !window.Mapped || !window.Visible)
+            return false;
+
+        int x = 0, y = 0;
+        GetInstance().ClientToScreen(caret.Hwnd, ref x, ref y);
+        onScreen.Offset(x, y);
+        return true;
     }
     public override IntPtr GetFocus()
     {
@@ -3768,7 +3775,10 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
                                 ctl = Application.OpenForms[cnt - 1];
 
                                 if (message == Msg.WM_MOUSEMOVE)
+                                {
+                                    PostMessage(ctl.Handle, Msg.WM_SETCURSOR, ctl.Handle, (IntPtr)HitTest.HTCLIENT);
                                     message = Msg.WM_NCMOUSEMOVE;
+                                }
 
                                 if (message == Msg.WM_LBUTTONDOWN)
                                     message = Msg.WM_NCLBUTTONDOWN;
@@ -3877,7 +3887,12 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
                 }
 
                 if (hwnd != IntPtr.Zero)
+                {
+                    // ask for the pointer's shape, but not while the mouse is held for a drag
+                    if (message == Msg.WM_MOUSEMOVE && Grab.Hwnd == IntPtr.Zero)
+                        PostMessage(hwnd, Msg.WM_SETCURSOR, hwnd, (IntPtr)HitTest.HTCLIENT);
                     PostMessage(hwnd, message, wParam, lParam);
+                }
                 return IntPtr.Zero;
                 //lParam = (IntPtr)(mouse_position.Y << 16 | mouse_position.X);
             }
