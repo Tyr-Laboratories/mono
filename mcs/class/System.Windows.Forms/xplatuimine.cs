@@ -3892,7 +3892,7 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
 
                     ScreenToClient(hwnd, ref x, ref y);
 
-                    lParam = (IntPtr)((y) << 16 | (x));
+                    lParam = (IntPtr)(y << 16 | x & 0xffff);
 
                     if (!h.Mapped || !h.Visible)
                         UngrabWindow(hwnd);
@@ -3965,7 +3965,7 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
 
                         ScreenToClient(hwnd, ref x, ref y);
 
-                        lParam = (IntPtr) ((y ) << 16 | (x));
+                        lParam = (IntPtr) (y << 16 | x & 0xffff);
 
                         if(Control.FromHandle(h.Handle) is Form)
                             PostMessage(hwnd, Msg.WM_NCPAINT, IntPtr.Zero, IntPtr.Zero);
