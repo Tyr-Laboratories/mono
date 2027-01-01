@@ -1047,6 +1047,10 @@ public class XplatUIMine : XplatUIDriver
             h.Dispose();
         }
 
+        // .NET can have collected its control before it, as it does with the tip of a page that is gone
+        if (!hwnd.zombie)
+            hwnd.Dispose();
+
         //lock (XlibLock)
         {
             if (hwnd.whole_window != IntPtr.Zero)
