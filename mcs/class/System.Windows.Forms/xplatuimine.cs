@@ -2747,9 +2747,16 @@ public class XplatUIMine : XplatUIDriver
         Console.WriteLine(String.Format(format, args));
     }
 
+    // The loop calls it for a key that no control has used. So an Enter that pressed a button, or a Tab that moved
+    // the focus, is not typed too. Letters come from the host as WM_CHAR.
     public override bool TranslateMessage(ref MSG msg)
     {
-        return false;
+        var key = (Keys)msg.wParam.ToInt32();
+        if (msg.message != Msg.WM_KEYDOWN || modifier_keys.HasFlag(Keys.Control) ||
+            key != Keys.Back && key != Keys.Tab && key != Keys.Return && key != Keys.Escape)
+            return false;
+        PostMessage(msg.hwnd, Msg.WM_CHAR, msg.wParam, IntPtr.Zero);
+        return true;
     }
 
     public override IntPtr DispatchMessage(ref MSG msg)
