@@ -727,6 +727,8 @@ public class XplatUIMine : XplatUIDriver
 
     }
 
+    int windows_shown;
+
     void MapWindow(Hwnd hwnd, WindowType windows)
     {
         if (!hwnd.mapped)
@@ -788,6 +790,7 @@ public class XplatUIMine : XplatUIDriver
                 }
             }
 
+            hwnd.shown = ++windows_shown;
             hwnd.mapped = true;
 
             if (f != null)
@@ -3636,8 +3639,8 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
 
     /// <summary>
     /// The windows that lie in no other, the lowest first: the forms as they were opened, then those that stay on
-    /// top, and then menus, lists and tips. A host draws them in this order, and the mouse is for the last one
-    /// that is under it. Any thread may call it.
+    /// top with what they own, and then menus, lists and tips, a submenu over its menu. A host draws them in this
+    /// order, and the mouse is for the last one that is under it. Any thread may call it.
     /// </summary>
     public static List<Hwnd> WindowsInOrder()
     {
@@ -3648,15 +3651,17 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
         lock (Hwnd.windows)
             windows = Hwnd.windows.Values.Cast<Hwnd>()
                 .Where(w => w.parent == null && w.Mapped && w.Visible && !w.zombie).Distinct().ToList();
+        bool StaysOnTop(Form form) => form != null && (form.TopMost || StaysOnTop(form.Owner));
         int Order(Hwnd window)
         {
             var form = Array.IndexOf(forms, Control.FromHandle(window.client_window) as Form);
             if (form < 0)
                 return window.topmost ? int.MaxValue : -1;
-            return window.topmost ? forms.Length + form : form;
+            return StaysOnTop(forms[form]) ? forms.Length + form : form;
         }
+        // of two menus, the one that was shown last is the one that the other has opened
         return windows.Select(window => (window, order: Order(window))).Where(w => w.order >= 0)
-            .OrderBy(w => w.order).Select(w => w.window).ToList();
+            .OrderBy(w => w.order).ThenBy(w => w.window.shown).Select(w => w.window).ToList();
     }
 
     // what the mouse is for at this place, or nothing. A tip lets it through.
