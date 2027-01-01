@@ -1585,19 +1585,20 @@ public class XplatUIMine : XplatUIDriver
             var newcanvas = surface.Canvas;
             paint_hwnd.paintSaveCount = newcanvas.Save();
 
-            newcanvas.ClipRegion(clip_region);
+            // A window with a border paints its whole client area, every other one its invalid area.
+            // The clip is set before the Graphics is made, which can then not widen it.
+            var frm = hwnd.WholeWindow != hwnd.ClientWindow ? Form.FromHandle(hwnd.Handle) : null;
+            if (frm != null)
+            {
+                var borders = Hwnd.GetBorders(frm.GetCreateParams(), null);
+                newcanvas.ClipRect(new SKRect(0, 0, hwnd.width - borders.left - borders.right, hwnd.height - borders.bottom - borders.top));
+            }
+            else
+            {
+                newcanvas.ClipRegion(clip_region);
+            }
 
             dc = Graphics.FromCanvas(newcanvas);
-            dc.Clip = clip_region;
-            if (hwnd.WholeWindow != hwnd.ClientWindow)
-            {
-                var frm = Form.FromHandle(hwnd.Handle);
-                if (frm != null)
-                {
-                    var borders = Hwnd.GetBorders(frm.GetCreateParams(), null);
-                    newcanvas.ClipRect(new SKRect(0, 0, hwnd.width - borders.left - borders.right, hwnd.height - borders.bottom - borders.top), (SKClipOperation) 5);
-                }
-            }
             paint_event = new PaintEventArgs(dc, hwnd.Invalid) { Tag = paint_hwnd };
             hwnd.expose_pending = false;
 
