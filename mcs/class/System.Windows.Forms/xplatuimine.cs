@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -3633,19 +3634,61 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
         return new SizeF(width, font.Height);
     }
 
-    // the form on top of the others there
-    static Form FormAt(int x, int y)
+    /// <summary>
+    /// The windows that lie in no other, the lowest first: the forms as they were opened, then those that stay on
+    /// top, and then menus, lists and tips. A host draws them in this order, and the mouse is for the last one
+    /// that is under it. Any thread may call it.
+    /// </summary>
+    public static List<Hwnd> WindowsInOrder()
     {
-        for (var i = Application.OpenForms.Count - 1; i >= 0; i--)
+        Form[] forms;
+        lock (((ICollection)Application.OpenForms).SyncRoot)
+            forms = Application.OpenForms.Cast<Form>().ToArray();
+        List<Hwnd> windows;
+        lock (Hwnd.windows)
+            windows = Hwnd.windows.Values.Cast<Hwnd>()
+                .Where(w => w.parent == null && w.Mapped && w.Visible && !w.zombie).Distinct().ToList();
+        int Order(Hwnd window)
         {
-            var form = Application.OpenForms[i];
-            if (form.IsDisposed || !form.Visible)
-                continue;
-            var hwnd = Hwnd.ObjectFromHandle(form.Handle);
-            if (x >= hwnd.X && y >= hwnd.Y && x <= hwnd.X + hwnd.Width && y <= hwnd.Y + hwnd.Height)
-                return form;
+            var form = Array.IndexOf(forms, Control.FromHandle(window.client_window) as Form);
+            if (form < 0)
+                return window.topmost ? int.MaxValue : -1;
+            return window.topmost ? forms.Length + form : form;
         }
-        return null;
+        return windows.Select(window => (window, order: Order(window))).Where(w => w.order >= 0)
+            .OrderBy(w => w.order).Select(w => w.window).ToList();
+    }
+
+    // what the mouse is for at this place, or nothing. A tip lets it through.
+    static Control WindowAt(int x, int y)
+    {
+        return WindowsInOrder()
+            .Where(w => x >= w.X && y >= w.Y && x <= w.X + w.Width && y <= w.Y + w.Height)
+            .Select(w => Control.FromHandle(w.client_window)).LastOrDefault(c => c != null && !(c is ToolTip.ToolTipWindow));
+    }
+
+    // what the wheel is for at this place, or nothing
+    static Control WheelAt(int x, int y)
+    {
+        // an open list has the mouse
+        if (Grab.Hwnd != IntPtr.Zero)
+            return Control.FromHandle(Grab.Hwnd);
+
+        var control = WindowAt(x, y);
+        if (control is Form form)
+        {
+            if (!Hwnd.ObjectFromHandle(form.Handle).Enabled)
+                return null;
+            XplatUI.driver.ScreenToClient(form.Handle, ref x, ref y);
+            control = FindControlAtPoint(form, new Point(x, y)) ?? form;
+        }
+
+        // A value turns only when it has the focus, or it would change while a page is scrolled over it. Else the
+        // wheel is for what it lies in, as it is for what is disabled.
+        for (var c = control; c != null; c = c.Parent)
+            if ((c is ComboBox || c is UpDownBase || c is TrackBar) && !c.ContainsFocus)
+                control = c.Parent;
+        return control == null ? null : Control.FromHandle(Hwnd.ObjectFromHandle(control.Handle).EnabledHwnd);
     }
 
     // tells the control that the mouse was over, when it is over none now
@@ -3826,30 +3869,12 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
                     mouse_position.X = x;
                     mouse_position.Y = y;
 
-                    Control ctl = null;
-
-                    if(h == null)
-                    {
-                        lock(Hwnd.windows)
-                        foreach (Hwnd hw in Hwnd.windows.Values)
-                        {
-                            if (hw.topmost == true && hw.Mapped && hw.Visible)
-                            {
-                                var ctlmenu = Control.FromHandle(hw.ClientWindow);
-                                if (ctlmenu != null && ctlmenu.Bounds.Contains(x, y) && ctlmenu is ToolStripDropDownMenu )
-                                {
-                                    ctl = ctlmenu;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-
                     if(Application.OpenForms.Count == 0)
                         return IntPtr.Zero;
 
+                    var ctl = WindowAt(x, y);
+                    var form = ctl as Form;
                     // a dialog is open, and the mouse is over what lies behind it
-                    var form = ctl == null ? FormAt(x, y) : null;
                     if (form != null && !Hwnd.ObjectFromHandle(form.Handle).Enabled)
                     {
                         if (message == Msg.WM_MOUSEMOVE)
@@ -4029,12 +4054,9 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
                 return IntPtr.Zero;
             } else if (message == Msg.WM_MOUSEWHEEL)
             {
-                var form = FormAt(mouse_position.X, mouse_position.Y);
-                if (form == null || !Hwnd.ObjectFromHandle(form.Handle).Enabled)
-                    return IntPtr.Zero;
-                int x = mouse_position.X, y = mouse_position.Y;
-                ScreenToClient(form.Handle, ref x, ref y);
-                PostMessage((FindControlAtPoint(form, new Point(x, y)) ?? form).Handle, message, wParam, lParam);
+                var control = WheelAt(mouse_position.X, mouse_position.Y);
+                if (control != null)
+                    PostMessage(control.Handle, message, wParam, lParam);
                 return IntPtr.Zero;
             }
             else if (message == Msg.WM_CONTEXTMENU)
