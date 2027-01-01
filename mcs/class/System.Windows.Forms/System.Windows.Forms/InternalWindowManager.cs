@@ -246,6 +246,10 @@ namespace System.Windows.Forms {
 			PaintEventArgs pe = XplatUI.PaintEventStart (ref m, form.Handle, false);
 
 			Rectangle clip;
+
+			// the lines of the frame do not cover what is behind it
+			if (HasBorders)
+				pe.Graphics.FillRectangle (SystemBrushes.Control, 0, 0, form.Width, form.Height);
 			
 			if (form.ActiveMenu != null) {
 				Point pnt;
@@ -266,8 +270,6 @@ namespace System.Windows.Forms {
 				// clip region is not correct on win32.
 				// use the entire form's area.
 				clip = new Rectangle (0, 0, form.Width, form.Height);
-				// the lines of the frame do not cover what is behind it
-				pe.Graphics.FillRectangle (SystemBrushes.Control, clip);
 				ThemeEngine.Current.DrawManagedWindowDecorations (pe.Graphics, clip, this);
 			}
 			XplatUI.PaintEventEnd (ref m, form.Handle, false, pe);
