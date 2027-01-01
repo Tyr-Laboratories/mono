@@ -3629,7 +3629,7 @@ namespace System.Windows.Forms
 
 				// add folder above personal
                 directories_out.Add(GetDirectoryFSEntry(
-                    new DirectoryInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    new DirectoryInfo(Path.Combine(Theme.HomeFolder,
                         "..")),
                     GetDesktopFSEntry()));
 
@@ -4970,7 +4970,7 @@ namespace System.Windows.Forms
 			static MWFConfigInstance ()
 			{
 				string b = "mwf_config";
-				string dir = Environment.GetFolderPath (Environment.SpecialFolder.UserProfile);
+				string dir = Theme.HomeFolder;
 
 				if (XplatUI.RunningOnUnix) {
 					dir = Path.Combine (dir, ".mono");
@@ -4993,7 +4993,7 @@ namespace System.Windows.Forms
 			{
 				string path = Path.GetDirectoryName (filename);
 				if (path == null || path == String.Empty) {
-					path = Environment.GetFolderPath (Environment.SpecialFolder.UserProfile);
+					path = Theme.HomeFolder;
 					
 					full_file_name = Path.Combine (path, filename);
 				}  else 

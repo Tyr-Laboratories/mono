@@ -593,6 +593,14 @@ namespace System.Windows.Forms
 		}
 
 		[MonoInternalNote ("Figure out where to point for My Network Places")]
+		// Mono has the home folder as Personal. .NET has Documents there, and nothing when that does not exist.
+		internal static string HomeFolder {
+			get {
+				return Environment.GetFolderPath (Environment.Version.Major > 4
+					? Environment.SpecialFolder.UserProfile : Environment.SpecialFolder.Personal);
+			}
+		}
+
 		public virtual string Places(UIIcon index) {
 			switch (index) {
 				case UIIcon.PlacesRecentDocuments: {
@@ -607,8 +615,7 @@ namespace System.Windows.Forms
 
 				case UIIcon.PlacesPersonal: {
 					// Default = "My Documents"
-					// Mono had the home folder as Personal. .NET has Documents, and nothing if it is not there.
-					return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+					return HomeFolder;
 				}
 
 				case UIIcon.PlacesMyComputer: {
