@@ -2808,9 +2808,28 @@ public class XplatUIMine : XplatUIDriver
     /// </summary>
     public static StdCursor Pointer { get; private set; }
 
+    // the window under the mouse, whose shape counts
+    static IntPtr pointer_window;
+
+    void AskForPointer(IntPtr hwnd)
+    {
+        pointer_window = hwnd;
+        if (Hwnd.ObjectFromHandle(hwnd)?.Enabled == true)
+            PostMessage(hwnd, Msg.WM_SETCURSOR, hwnd, (IntPtr)HitTest.HTCLIENT);
+        else
+            Pointer = StdCursor.Default;
+    }
+
     public override void SetCursor(IntPtr hwnd, IntPtr cursor)
     {
-        OverrideCursor(cursor);
+        // A control sets its shape wherever the mouse is, as when it is disabled. Only the one under the
+        // mouse counts, and what it lies in, which can answer for it.
+        for (var window = Hwnd.ObjectFromHandle(pointer_window); window != null; window = window.parent)
+            if (window.client_window == hwnd)
+            {
+                OverrideCursor(cursor);
+                return;
+            }
     }
 
     public override void ShowCursor(bool show)
@@ -3169,7 +3188,14 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
         int x = 0, y = 0;
         GetInstance().ClientToScreen(caret.Hwnd, ref x, ref y);
         onScreen.Offset(x, y);
-        return true;
+        // not over others, when its box is scrolled out of a panel
+        for (; window != null; window = window.parent)
+        {
+            x = y = 0;
+            GetInstance().ClientToScreen(window.client_window, ref x, ref y);
+            onScreen.Intersect(new Rectangle(x, y, window.ClientRect.Width, window.ClientRect.Height));
+        }
+        return !onScreen.IsEmpty;
     }
     public override IntPtr GetFocus()
     {
@@ -3776,7 +3802,7 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
 
                                 if (message == Msg.WM_MOUSEMOVE)
                                 {
-                                    PostMessage(ctl.Handle, Msg.WM_SETCURSOR, ctl.Handle, (IntPtr)HitTest.HTCLIENT);
+                                    AskForPointer(ctl.Handle);
                                     message = Msg.WM_NCMOUSEMOVE;
                                 }
 
@@ -3890,7 +3916,7 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
                 {
                     // ask for the pointer's shape, but not while the mouse is held for a drag
                     if (message == Msg.WM_MOUSEMOVE && Grab.Hwnd == IntPtr.Zero)
-                        PostMessage(hwnd, Msg.WM_SETCURSOR, hwnd, (IntPtr)HitTest.HTCLIENT);
+                        AskForPointer(hwnd);
                     PostMessage(hwnd, message, wParam, lParam);
                 }
                 return IntPtr.Zero;
