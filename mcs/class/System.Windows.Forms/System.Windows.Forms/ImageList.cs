@@ -579,6 +579,8 @@ namespace System.Windows.Forms
 
 						if (this.colorDepth < ColorDepth.Depth16Bit) {
 							palette = (this.colorDepth < ColorDepth.Depth8Bit ? IndexedColorDepths.Palette4Bit : IndexedColorDepths.Palette8Bit).Entries;
+							if (Array.TrueForAll(palette, color => color.IsEmpty)) // with Skia, and the picture keeps its colours
+								return;
 
 							for (line = 0; line < height; line++) {
 								lineEndPtr = linePtr + widthBytes;
