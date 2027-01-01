@@ -976,6 +976,11 @@ namespace System.Windows.Forms
 
 			thread.Context = previous_thread_context;
 
+			// The form of the outer loop can close during this one. Its context posts WM_QUIT only while it is
+			// the current one, so that loop would wait for it forever.
+			if (Modal && previous_thread_context?.MainForm is { IsDisposed: true })
+				XplatUI.PostQuitMessage (0);
+
 			if (!Modal)
 				thread.Exit();
 		}
