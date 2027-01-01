@@ -602,13 +602,7 @@ namespace System.Windows.Forms {
 			tooltip_strings[control] = caption;
 
 			// no need for duplicates
-			if (!controls.Contains(control)) {
-				control.MouseEnter += new EventHandler(control_MouseEnter);
-				control.MouseMove += new MouseEventHandler(control_MouseMove);
-				control.MouseLeave += new EventHandler(control_MouseLeave);
-				control.MouseDown += new MouseEventHandler (control_MouseDown);
-				controls.Add(control);
-			}
+			HookupControlEvents (control);
 			
 			// if SetToolTip is called from a control and the mouse is currently over that control,
 			// make sure that tooltip_window.Text gets updated if it's being shown,
@@ -785,8 +779,17 @@ namespace System.Windows.Forms {
 				control.MouseMove += new MouseEventHandler (control_MouseMove);
 				control.MouseLeave += new EventHandler (control_MouseLeave);
 				control.MouseDown += new MouseEventHandler (control_MouseDown);
+				control.Disposed += new EventHandler (control_Disposed);
 				controls.Add (control);
 			}
+		}
+
+		private void control_Disposed (object sender, EventArgs e)
+		{
+			tooltip_strings.Remove (sender);
+			controls.Remove (sender);
+			if (active_control == sender)
+				active_control = null;
 		}
 
 		private void UnhookControlEvents (Control control)
@@ -795,6 +798,7 @@ namespace System.Windows.Forms {
 			control.MouseMove -= new MouseEventHandler (control_MouseMove);
 			control.MouseLeave -= new EventHandler (control_MouseLeave);
 			control.MouseDown -= new MouseEventHandler (control_MouseDown);
+			control.Disposed -= new EventHandler (control_Disposed);
 		}
 		private void UnhookFormEvents ()
 		{
