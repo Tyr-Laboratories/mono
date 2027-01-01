@@ -247,14 +247,6 @@ namespace System.Windows.Forms
 				Refresh ();
 			}
 
-			protected override void OnMouseWheel(MouseEventArgs e)
-			{
-				if (e.Delta > 0)
-					owner.UpButton();
-				else if (e.Delta < 0)
-					owner.DownButton();
-			}
-
 			protected override void OnMouseLeave (EventArgs e)
 			{
 				if (top_button_entered) {
