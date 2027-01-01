@@ -27,6 +27,7 @@
 // NOT COMPLETE
 
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -143,6 +144,86 @@ namespace System.Windows.Forms
         internal SKSurface paintSurface;
         internal int paintSaveCount;
 
+        // A host that has a graphics chip sets this once, before the first window. Each paint is then
+        // recorded, and PlayRecorded draws it on the chip. Without it a paint draws on the CPU.
+        public static GRContext Gpu;
+
+        // The recorded paints of all windows, in order. One without a picture says that its window is gone.
+        private static readonly ConcurrentQueue<(Hwnd window, SKPicture picture)> recorded =
+            new ConcurrentQueue<(Hwnd, SKPicture)>();
+
+        internal static int Waiting => recorded.Count;
+
+        // the paint that goes on now
+        internal SKPictureRecorder recorder;
+
+        // The client area as last played. Only the thread of PlayRecorded touches it, as the chip wants.
+        private SKSurface chipSurface;
+        private SKRect chipArea;
+
+        internal SKCanvas Record(int width, int height)
+        {
+            recorder = new SKPictureRecorder();
+            return recorder.BeginRecording(SKRect.Create(Math.Max(1, width), Math.Max(1, height)));
+        }
+
+        internal void EndRecord()
+        {
+            recorded.Enqueue((this, recorder.EndRecording()));
+            recorder.Dispose();
+            recorder = null;
+        }
+
+        /// <summary>
+        /// Draws what was painted since the last call onto the chip's surfaces. For the thread that owns
+        /// Gpu alone, before it draws a frame. It takes the paints of hidden windows too, or they would
+        /// pile up.
+        /// </summary>
+        public static void PlayRecorded()
+        {
+            for (var left = recorded.Count; left > 0 && recorded.TryDequeue(out var next); left--)
+                using (next.picture)
+                    if (next.window.zombie)
+                    {
+                        next.window.chipSurface?.Dispose();
+                        next.window.chipSurface = null;
+                    }
+                    else
+                        next.window.Play(next.picture);
+        }
+
+        private void Play(SKPicture picture)
+        {
+            if (chipSurface == null || chipArea != picture.CullRect)
+            {
+                chipArea = picture.CullRect;
+                var info = new SKImageInfo((int)chipArea.Width, (int)chipArea.Height, SKColorType.Rgba8888,
+                    SKAlphaType.Premul);
+                // a page that scrolls can be higher than the chip's largest picture, and stays on the CPU
+                var surface = SKSurface.Create(Gpu, true, info) ?? SKSurface.Create(info);
+                surface.Canvas.Clear(SKColors.Transparent);
+                // what is on the screen stays until it is painted in the new size
+                if (chipSurface != null)
+                    surface.Canvas.DrawSurface(chipSurface, 0, 0);
+                chipSurface?.Dispose();
+                chipSurface = surface;
+            }
+
+            chipSurface.Canvas.DrawPicture(picture);
+        }
+
+        /// <summary>Whether the client area has been painted. For the thread that draws the frames.</summary>
+        public bool HasClient => chipSurface != null || _hwndbmp != null;
+
+        /// <summary>Draws the client area as last painted. For the thread that draws the frames.</summary>
+        public void DrawClient(SKCanvas canvas, float x, float y)
+        {
+            if (chipSurface != null)
+                canvas.DrawSurface(chipSurface, x, y);
+            else if (_hwndbmp != null)
+                canvas.DrawImage(_hwndbmp, x, y);
+        }
+
         internal SKSurface GetPaintSurface(int width, int height)
         {
             width = Math.Max(1, width);
@@ -230,6 +311,9 @@ namespace System.Windows.Forms
             }
             paintSurface?.Dispose();
             paintSurface = null;
+            if (Gpu != null)
+                recorded.Enqueue((this, null));
+            GC.SuppressFinalize(this);
         }
 		#endregion
 

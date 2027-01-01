@@ -1591,8 +1591,9 @@ public class XplatUIMine : XplatUIDriver
 
             // draw into the window's retained surface, clipped to the invalid area; what is outside it
             // stays as last painted (this used to re-record the whole previous paint inside each new one)
-            var surface = paint_hwnd.GetPaintSurface(hwnd.ClientRect.Width, hwnd.ClientRect.Height);
-            var newcanvas = surface.Canvas;
+            var newcanvas = Hwnd.Gpu != null
+                ? paint_hwnd.Record(hwnd.ClientRect.Width, hwnd.ClientRect.Height)
+                : paint_hwnd.GetPaintSurface(hwnd.ClientRect.Width, hwnd.ClientRect.Height).Canvas;
             paint_hwnd.paintSaveCount = newcanvas.Save();
 
             // A window with a border paints its whole client area, every other one its invalid area.
@@ -1653,7 +1654,11 @@ public class XplatUIMine : XplatUIDriver
             hwnd = Hwnd.ObjectFromHandle(handle);
         }
 
-        if (client)
+        if (client && hwnd.recorder != null)
+        {
+            hwnd.EndRecord();
+        }
+        else if (client)
         {
             var surface = hwnd.paintSurface;
             surface.Canvas.RestoreToCount(hwnd.paintSaveCount);
@@ -2356,11 +2361,10 @@ public class XplatUIMine : XplatUIDriver
         var width = Math.Max(1, hwnd.Width);
         var height = Math.Max(1, hwnd.Height);
         SKImage image;
-        using (var surface = SKSurface.Create(new SKImageInfo(width, height, SKImageInfo.PlatformColorType,
-                   SKAlphaType.Premul)))
+        // recorded, so that whoever shows it draws it, on the graphics chip if it has one
+        using (var recorder = new SKPictureRecorder())
         {
-            surface.Canvas.Clear(SKColors.Transparent);
-            using (var g = Graphics.FromCanvas(surface.Canvas))
+            using (var g = Graphics.FromCanvas(recorder.BeginRecording(SKRect.Create(width, height))))
             {
                 var rect = new Rectangle(0, 0, hwnd.Width, hwnd.Height);
                 if (border == FormBorderStyle.Fixed3D)
@@ -2369,7 +2373,8 @@ public class XplatUIMine : XplatUIDriver
                 else
                     ControlPaint.DrawBorder(g, rect, Color.Black, ButtonBorderStyle.Solid);
             }
-            image = surface.Snapshot();
+            using (var picture = recorder.EndRecording())
+                image = SKImage.FromPicture(picture, new SKSizeI(width, height));
         }
 
         SKImage previous;

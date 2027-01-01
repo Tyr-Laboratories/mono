@@ -1869,6 +1869,10 @@ namespace System.Windows.Forms
 				if (!ThemeEngine.Current.DoubleBufferingSupported)
 					return false;
 
+				// a recorded paint is shown whole, and drawn by the graphics chip only without a buffer
+				if (Hwnd.Gpu != null)
+					return false;
+
 				// Since many of .Net's controls are unmanaged, they are doublebuffered
 				// even though their bits may not be set in managed land.  This allows
 				// us to doublebuffer as well without affecting public style bits.
