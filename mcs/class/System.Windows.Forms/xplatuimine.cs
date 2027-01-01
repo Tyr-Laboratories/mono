@@ -1702,9 +1702,16 @@ public class XplatUIMine : XplatUIDriver
         }
         else
         {
-            var nc = SKImage.FromPicture(((SKPictureRecorder) pevent.Tag).EndRecording(),                new SKSizeI(hwnd.width, hwnd.height));
+            SKImage nc, previous;
+            using (var nc_recorder = (SKPictureRecorder) pevent.Tag)
+            using (var picture = nc_recorder.EndRecording())
+                nc = SKImage.FromPicture(picture, new SKSizeI(hwnd.width, hwnd.height));
             lock (paintlock)
+            {
+                previous = hwnd.hwndbmpNC;
                 hwnd.hwndbmpNC = nc;
+            }
+            previous?.Dispose();
         }
 
         //Console.WriteLine("PaintEventEnd " + XplatUI.Window(handle) + " th: " + Thread.CurrentThread.Name + " " + hwnd.hwndbmp);
