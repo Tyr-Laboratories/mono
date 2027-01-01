@@ -2193,7 +2193,8 @@ public class XplatUIMine : XplatUIDriver
 
                     hwnd = Hwnd.GetObjectFromWindow(msg.HWnd);
 
-                    if ((hwnd != null) && (hwnd.parent != null))
+                    // a value that turns does not scroll its page too
+                    if ((hwnd != null) && (hwnd.parent != null) && !IsValue(Control.FromHandle(msg.HWnd)))
                     {
                         SendMessage(hwnd.parent.client_window, Msg.WM_MOUSEWHEEL, msg.WParam, msg.LParam);
                         if (msg.Result == IntPtr.Zero)
@@ -3672,6 +3673,11 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
             .Select(w => Control.FromHandle(w.client_window)).LastOrDefault(c => c != null && !(c is ToolTip.ToolTipWindow));
     }
 
+    static bool IsValue(Control control)
+    {
+        return control is ComboBox || control is UpDownBase || control is TrackBar;
+    }
+
     // what the wheel is for at this place, or nothing
     static Control WheelAt(int x, int y)
     {
@@ -3691,7 +3697,7 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
         // A value turns only when it has the focus, or it would change while a page is scrolled over it. Else the
         // wheel is for what it lies in, as it is for what is disabled.
         for (var c = control; c != null; c = c.Parent)
-            if ((c is ComboBox || c is UpDownBase || c is TrackBar) && !c.ContainsFocus)
+            if (IsValue(c) && !c.ContainsFocus)
                 control = c.Parent;
         return control == null ? null : Control.FromHandle(Hwnd.ObjectFromHandle(control.Handle).EnabledHwnd);
     }
