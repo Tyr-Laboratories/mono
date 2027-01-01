@@ -592,7 +592,6 @@ namespace System.Windows.Forms
 			else return value;
 		}
 
-		[MonoInternalNote ("Figure out where to point for My Network Places")]
 		// Mono has the home folder as Personal. .NET has Documents there, and nothing when that does not exist.
 		internal static string HomeFolder {
 			get {
@@ -601,6 +600,7 @@ namespace System.Windows.Forms
 			}
 		}
 
+		[MonoInternalNote ("Figure out where to point for My Network Places")]
 		public virtual string Places(UIIcon index) {
 			switch (index) {
 				case UIIcon.PlacesRecentDocuments: {
