@@ -5553,9 +5553,9 @@ namespace System.Windows.Forms
 
 		private void WmMouseWheel (ref Message m) {
 			DefWndProc(ref m);
+			var at = PointToClient (new Point (LowOrder ((int) m.LParam.ToInt32 ()), HighOrder ((int) m.LParam.ToInt32 ())));
 			OnMouseWheel (new HandledMouseEventArgs (FromParamToMouseButtons ((long) m.WParam), 
-				mouse_clicks, LowOrder ((int) m.LParam.ToInt32 ()), HighOrder ((int) m.LParam.ToInt32 ()), 
-				HighOrder((long)m.WParam)));
+				mouse_clicks, at.X, at.Y, HighOrder((long)m.WParam)));
 		}
 
 

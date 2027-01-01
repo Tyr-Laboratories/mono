@@ -4092,8 +4092,9 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
             } else if (message == Msg.WM_MOUSEWHEEL)
             {
                 var control = WheelAt(mouse_position.X, mouse_position.Y);
+                // as on Windows, where the mouse is on the screen
                 if (control != null)
-                    PostMessage(control.Handle, message, wParam, lParam);
+                    PostMessage(control.Handle, message, wParam, (IntPtr) (mouse_position.Y << 16 | mouse_position.X & 0xffff));
                 return IntPtr.Zero;
             }
             else if (message == Msg.WM_CONTEXTMENU)
