@@ -825,6 +825,7 @@ namespace System.Windows.Forms
 			}
 
 			queue_id = XplatUI.StartLoop(Thread.CurrentThread);
+			bool previous_message_loop = thread.MessageLoop;
 			thread.MessageLoop = true;
 
 			bool quit = false;
@@ -945,7 +946,7 @@ namespace System.Windows.Forms
 				Console.WriteLine ("   RunLoop loop left");
 			#endif
 
-			thread.MessageLoop = false;
+			thread.MessageLoop = previous_message_loop;
 			XplatUI.EndLoop (Thread.CurrentThread);
 
 			if (Modal) {
