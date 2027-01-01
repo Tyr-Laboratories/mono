@@ -4648,6 +4648,13 @@ namespace System.Windows.Forms
 		#endregion	// RadioButton
 
 		#region ScrollBar
+#if LIBDESKTOP
+		// White would stand out where the system's colours are dark.
+		Color ScrollTrack { get { return ColorControl; } }
+#else
+		Color ScrollTrack { get { return Color.White; } }
+#endif
+
 		public override void DrawScrollBar (Graphics dc, Rectangle clip, ScrollBar bar)
 		{
 			int		scrollbutton_width = bar.scrollbutton_width;
@@ -4673,7 +4680,7 @@ namespace System.Windows.Forms
 				if (bar.thumb_moving == ScrollBar.ThumbMoving.Backwards)
 					VerticalBrush = ResPool.GetHatchBrush (HatchStyle.Percent50, Color.FromArgb (255, 63, 63, 63), Color.Black);
 				else
-					VerticalBrush = ResPool.GetHatchBrush (HatchStyle.Percent50, ColorScrollBar, Color.White);
+					VerticalBrush = ResPool.GetHatchBrush (HatchStyle.Percent50, ColorScrollBar, ScrollTrack);
 				Rectangle UpperTrack = new Rectangle (0, 0, bar.ClientRectangle.Width, bar.ThumbPos.Bottom);
 				if (clip.IntersectsWith (UpperTrack))
 					dc.FillRectangle (VerticalBrush, UpperTrack);
@@ -4682,7 +4689,7 @@ namespace System.Windows.Forms
 				if (bar.thumb_moving == ScrollBar.ThumbMoving.Forward)
 					VerticalBrush = ResPool.GetHatchBrush (HatchStyle.Percent50, Color.FromArgb (255, 63, 63, 63), Color.Black);
 				else
-					VerticalBrush = ResPool.GetHatchBrush (HatchStyle.Percent50, ColorScrollBar, Color.White);
+					VerticalBrush = ResPool.GetHatchBrush (HatchStyle.Percent50, ColorScrollBar, ScrollTrack);
 				Rectangle LowerTrack = new Rectangle (0, bar.ThumbPos.Bottom, bar.ClientRectangle.Width, bar.ClientRectangle.Height - bar.ThumbPos.Bottom);
 				if (clip.IntersectsWith (LowerTrack))
 					dc.FillRectangle (VerticalBrush, LowerTrack);
@@ -4707,7 +4714,7 @@ namespace System.Windows.Forms
 				if (bar.thumb_moving == ScrollBar.ThumbMoving.Backwards)
 					HorizontalBrush = ResPool.GetHatchBrush (HatchStyle.Percent50, Color.FromArgb (255, 63, 63, 63), Color.Black);
 				else
-					HorizontalBrush = ResPool.GetHatchBrush (HatchStyle.Percent50, ColorScrollBar, Color.White);
+					HorizontalBrush = ResPool.GetHatchBrush (HatchStyle.Percent50, ColorScrollBar, ScrollTrack);
 				Rectangle LeftTrack = new Rectangle (0, 0, bar.ThumbPos.Right, bar.ClientRectangle.Height);
 				if (clip.IntersectsWith (LeftTrack))
 					dc.FillRectangle (HorizontalBrush, LeftTrack);
@@ -4716,7 +4723,7 @@ namespace System.Windows.Forms
 				if (bar.thumb_moving == ScrollBar.ThumbMoving.Forward)
 					HorizontalBrush = ResPool.GetHatchBrush (HatchStyle.Percent50, Color.FromArgb (255, 63, 63, 63), Color.Black);
 				else
-					HorizontalBrush = ResPool.GetHatchBrush (HatchStyle.Percent50, ColorScrollBar, Color.White);
+					HorizontalBrush = ResPool.GetHatchBrush (HatchStyle.Percent50, ColorScrollBar, ScrollTrack);
 				Rectangle RightTrack = new Rectangle (bar.ThumbPos.Right, 0, bar.ClientRectangle.Width - bar.ThumbPos.Right, bar.ClientRectangle.Height);
 				if (clip.IntersectsWith (RightTrack))
 					dc.FillRectangle (HorizontalBrush, RightTrack);
@@ -6230,8 +6237,13 @@ namespace System.Windows.Forms
 			Form form = wm.Form;
 			int tbheight = ManagedWindowTitleBarHeight (wm);
 			int bdwidth = ManagedWindowBorderWidth (wm);
+#if LIBDESKTOP
+			Color titlebar_color = SystemColors.ActiveCaption;
+			Color titlebar_color2 = SystemColors.GradientActiveCaption;
+#else
 			Color titlebar_color = Color.FromArgb (255, 10, 36, 106);
 			Color titlebar_color2 = Color.FromArgb (255, 166, 202, 240);
+#endif
 			Color color = ThemeEngine.Current.ColorControlDark;
 			Color color2 = Color.FromArgb (255, 192, 192, 192);
 
@@ -6310,7 +6322,11 @@ namespace System.Windows.Forms
 
 				if (tb.IntersectsWith (clip))
 					dc.DrawString (window_caption, WindowBorderFont,
+#if LIBDESKTOP
+						ThemeEngine.Current.ResPool.GetSolidBrush (SystemColors.ActiveCaptionText),
+#else
 						ThemeEngine.Current.ResPool.GetSolidBrush (Color.White),
+#endif
 						tb, format);
 			}
 		}
