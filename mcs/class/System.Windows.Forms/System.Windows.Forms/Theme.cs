@@ -602,12 +602,13 @@ namespace System.Windows.Forms
 
 				case UIIcon.PlacesDesktop: {
 					// Default = "Desktop"
-					return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+					return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolderOption.DoNotVerify);
 				}
 
 				case UIIcon.PlacesPersonal: {
 					// Default = "My Documents"
-					return Environment.GetFolderPath(Environment.SpecialFolder.Personal);
+					// Mono had the home folder as Personal. .NET has Documents, and nothing if it is not there.
+					return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 				}
 
 				case UIIcon.PlacesMyComputer: {
