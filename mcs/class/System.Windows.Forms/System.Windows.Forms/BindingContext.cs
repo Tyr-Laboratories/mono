@@ -35,22 +35,30 @@ namespace System.Windows.Forms {
 	[DefaultEvent("CollectionChanged")]
 	public class BindingContext : ICollection, IEnumerable {
 
+		// Weak references to the managers, by their sources, which are weak too. A form would else keep the
+		// list of each page that it ever showed, and the page with it.
 		private Hashtable managers;
 		private EventHandler onCollectionChangedHandler;
 
 		private class HashKey {
-			public object source;
-			public string member;
+			readonly WeakReference source;
+			readonly string member;
+			readonly int hash;
 
 			public HashKey (object source, string member)
 			{
-				this.source = source;
+				this.source = new WeakReference (source);
 				this.member = member;
+				hash = source.GetHashCode() ^ member.GetHashCode ();
+			}
+
+			public object Source {
+				get { return source.Target; }
 			}
 
 			public override int GetHashCode ()
 			{
-				return source.GetHashCode() ^ member.GetHashCode ();
+				return hash;
 			}
 
 			public override bool Equals (object o)
@@ -58,7 +66,25 @@ namespace System.Windows.Forms {
 				HashKey hk = o as HashKey;
 				if (hk == null)
 					return false;
-				return hk.source == source && hk.member == member;
+				return hk == this || Source != null && hk.Source == Source && hk.member == member;
+			}
+		}
+
+		private BindingManagerBase Find (HashKey key)
+		{
+			WeakReference manager = (WeakReference) managers [key];
+			return manager == null ? null : (BindingManagerBase) manager.Target;
+		}
+
+		// Takes out what is gone, and what comes from the source.
+		private void Forget (object source)
+		{
+			DictionaryEntry[] entries = new DictionaryEntry [managers.Count];
+			managers.CopyTo (entries, 0);
+
+			foreach (DictionaryEntry entry in entries) {
+				if (((WeakReference) entry.Value).Target == null || source != null && ((HashKey) entry.Key).Source == source)
+					managers.Remove (entry.Key);
 			}
 		}
 
@@ -92,7 +118,7 @@ namespace System.Windows.Forms {
 				}
 
 				HashKey key = new HashKey (dataSource, dataMember);
-				BindingManagerBase res = managers [key] as BindingManagerBase;
+				BindingManagerBase res = Find (key);
 
 				if (res != null)
 					return res;
@@ -100,7 +126,8 @@ namespace System.Windows.Forms {
 				res = CreateBindingManager (dataSource, dataMember);
 				if (res == null)
 					return null;
-				managers [key] = res;
+				Forget (null);
+				managers [key] = new WeakReference (res);
 				return res;
 			}
 		}
@@ -150,7 +177,7 @@ namespace System.Windows.Forms {
 				dataMember = String.Empty;
 
 			HashKey key = new HashKey (dataSource, dataMember);
-			return managers [key] != null;
+			return Find (key) != null;
 		}
 		#endregion	// Public Instance Methods
 
@@ -170,7 +197,7 @@ namespace System.Windows.Forms {
 				throw new ArgumentNullException ("listManager");
 
 			HashKey key = new HashKey (dataSource, String.Empty);
-			managers [key] = listManager;
+			managers [key] = new WeakReference (listManager);
 		}
 
 		protected internal void Clear ()
@@ -202,13 +229,7 @@ namespace System.Windows.Forms {
 
 		protected virtual void RemoveCore (object dataSource)
 		{
-			HashKey[] keys = new HashKey [managers.Keys.Count];
-			managers.Keys.CopyTo (keys, 0);
-
-			for (int i = 0; i < keys.Length; i ++) {
-				if (keys[i].source == dataSource)
-					managers.Remove (keys[i]);
-			}
+			Forget (dataSource);
 		}
 
 		[MonoTODO ("Stub, does nothing")]
@@ -248,7 +269,6 @@ namespace System.Windows.Forms {
 		#endregion	// ICollection Interfaces
 
 		#region IEnumerable Interfaces
-		[MonoInternalNote ("our enumerator is slightly different.  in MS's implementation the Values are WeakReferences to the managers.")]
 		IEnumerator IEnumerable.GetEnumerator() {
 			return managers.GetEnumerator ();
 		}

@@ -765,11 +765,14 @@ namespace System.Windows.Forms {
 					string dataMember = DataMember;
 					if (dataMember == null)
 						dataMember = String.Empty;
-					return (CurrencyManager) this.BindingContext[DataSource, dataMember];
+					// the context does not keep it
+					return data_manager = (CurrencyManager) this.BindingContext[DataSource, dataMember];
 				}
-				return null;
+				return data_manager = null;
 			}
 		}
+
+		private CurrencyManager data_manager;
 
 		[AmbientValue (null)]
 		public DataGridViewCellStyle DefaultCellStyle {
