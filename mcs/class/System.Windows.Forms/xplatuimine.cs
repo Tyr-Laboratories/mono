@@ -2814,8 +2814,12 @@ public class XplatUIMine : XplatUIDriver
     void AskForPointer(IntPtr hwnd)
     {
         pointer_window = hwnd;
-        if (Hwnd.ObjectFromHandle(hwnd)?.Enabled == true)
-            PostMessage(hwnd, Msg.WM_SETCURSOR, hwnd, (IntPtr)HitTest.HTCLIENT);
+        // a disabled control is not asked, but what it lies in
+        var asked = Hwnd.ObjectFromHandle(hwnd);
+        while (asked != null && !asked.Enabled)
+            asked = asked.parent;
+        if (asked != null)
+            PostMessage(asked.client_window, Msg.WM_SETCURSOR, hwnd, (IntPtr)HitTest.HTCLIENT);
         else
             Pointer = StdCursor.Default;
     }
@@ -3195,7 +3199,7 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
             GetInstance().ClientToScreen(window.client_window, ref x, ref y);
             onScreen.Intersect(new Rectangle(x, y, window.ClientRect.Width, window.ClientRect.Height));
         }
-        return !onScreen.IsEmpty;
+        return onScreen.Width > 0 && onScreen.Height > 0;
     }
     public override IntPtr GetFocus()
     {
