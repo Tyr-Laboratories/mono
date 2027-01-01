@@ -3581,6 +3581,29 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
         return new SizeF(width, font.Height);
     }
 
+    // the form on top of the others there
+    static Form FormAt(int x, int y)
+    {
+        for (var i = Application.OpenForms.Count - 1; i >= 0; i--)
+        {
+            var form = Application.OpenForms[i];
+            if (form.IsDisposed || !form.Visible)
+                continue;
+            var hwnd = Hwnd.ObjectFromHandle(form.Handle);
+            if (x >= hwnd.X && y >= hwnd.Y && x <= hwnd.X + hwnd.Width && y <= hwnd.Y + hwnd.Height)
+                return form;
+        }
+        return null;
+    }
+
+    // tells the control that the mouse was over, when it is over none now
+    void MouseHasLeft(IntPtr lParam)
+    {
+        if (prev_mouse_hwnd != IntPtr.Zero)
+            PostMessage(prev_mouse_hwnd, Msg.WM_MOUSELEAVE, IntPtr.Zero, lParam);
+        prev_mouse_hwnd = IntPtr.Zero;
+    }
+
     public static Control FindControlAtPoint(Control container, Point pos)
     {
         Control child;
@@ -3773,68 +3796,54 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
                     if(Application.OpenForms.Count == 0)
                         return IntPtr.Zero;
 
-                    if (ctl == null)
+                    // a dialog is open, and the mouse is over what lies behind it
+                    var form = ctl == null ? FormAt(x, y) : null;
+                    if (form != null && !Hwnd.ObjectFromHandle(form.Handle).Enabled)
                     {
-                        // handle mlutple subwindows
-                        var cnt = Application.OpenForms.Count;
-                        while (cnt > 0 && ctl == null)
+                        if (message == Msg.WM_MOUSEMOVE)
                         {
-                            x = lParam.ToInt32() & 0xffff;
-                            y = lParam.ToInt32() >> 16;
+                            AskForPointer(form.Handle);
+                            MouseHasLeft(lParam);
+                        }
+                        return IntPtr.Zero;
+                    }
 
-                            // check if we are in this From via the hwnd/nc
-                            if(Application.OpenForms[cnt - 1].IsDisposed)
+                    if (form != null)
+                    {
+                        XplatUI.driver.ScreenToClient(form.Handle, ref x, ref y);
+
+                        ctl = XplatUIMine.FindControlAtPoint(form, new Point(x, y));
+                        if (ctl == null)
+                        {
+                            // if we are in here we are over a form/nc but no control on that form
+                            if (message == Msg.WM_MOUSEMOVE)
                             {
-                                cnt--;
-                                continue;
-                            }
-                            var hwnd2 = Hwnd.ObjectFromHandle(Application.OpenForms[cnt - 1].Handle);
-                            if (x < hwnd2.X || y < hwnd2.Y || x > hwnd2.x + hwnd2.width || y > hwnd2.y + hwnd2.height)
-                            {
-                                cnt--;
-                                continue;
+                                AskForPointer(form.Handle);
+                                MouseHasLeft(lParam);
+                                message = Msg.WM_NCMOUSEMOVE;
                             }
 
-                            XplatUI.driver.ScreenToClient(Application.OpenForms[cnt - 1].Handle,
-                                ref x, ref y);
+                            if (message == Msg.WM_LBUTTONDOWN)
+                                message = Msg.WM_NCLBUTTONDOWN;
 
-                            ctl = XplatUIMine.FindControlAtPoint(Application.OpenForms[cnt - 1],
-                                new Point(x, y));
-                            if (ctl == null)
-                            {
-                                // if we are in here we are over a form/nc but no control on that form
+                            if (message == Msg.WM_LBUTTONUP)
+                                message = Msg.WM_NCLBUTTONUP;
 
-                                ctl = Application.OpenForms[cnt - 1];
+                            if (message == Msg.WM_RBUTTONDOWN)
+                                message = Msg.WM_NCRBUTTONDOWN;
 
-                                if (message == Msg.WM_MOUSEMOVE)
-                                {
-                                    AskForPointer(ctl.Handle);
-                                    message = Msg.WM_NCMOUSEMOVE;
-                                }
+                            if (message == Msg.WM_RBUTTONUP)
+                                message = Msg.WM_NCRBUTTONUP;
 
-                                if (message == Msg.WM_LBUTTONDOWN)
-                                    message = Msg.WM_NCLBUTTONDOWN;
-
-                                if (message == Msg.WM_LBUTTONUP)
-                                    message = Msg.WM_NCLBUTTONUP;
-
-                                if (message == Msg.WM_RBUTTONDOWN)
-                                    message = Msg.WM_NCRBUTTONDOWN;
-
-                                if (message == Msg.WM_RBUTTONUP)
-                                    message = Msg.WM_NCRBUTTONUP;
-
-                                hwnd = ctl.Handle;
-                                if (hwnd != IntPtr.Zero)
-                                    PostMessage(hwnd, message, wParam, lParam);
-                                return IntPtr.Zero;
-                            }
+                            PostMessage(form.Handle, message, wParam, lParam);
+                            return IntPtr.Zero;
                         }
                     }
 
                     if (ctl != null)
                     {
-                        hwnd = ctl.Handle;
+                        // a disabled control gives the mouse to what it lies in
+                        hwnd = Hwnd.ObjectFromHandle(ctl.Handle).EnabledHwnd;
                         h = Hwnd.ObjectFromHandle(hwnd);
 
                         x = lParam.ToInt32() & 0xffff;
@@ -3968,13 +3977,12 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
                 return IntPtr.Zero;
             } else if (message == Msg.WM_MOUSEWHEEL)
             {
-
-                var ctl = FindControlAtPoint(Application.OpenForms[0], new Point(mouse_position.X, mouse_position.Y));
-                
-                hwnd = ctl.Handle;
-                h = Hwnd.ObjectFromHandle(ctl.Handle);
-                if (hwnd != IntPtr.Zero)
-                    PostMessage(hwnd, message, wParam, lParam);
+                var form = FormAt(mouse_position.X, mouse_position.Y);
+                if (form == null || !Hwnd.ObjectFromHandle(form.Handle).Enabled)
+                    return IntPtr.Zero;
+                int x = mouse_position.X, y = mouse_position.Y;
+                ScreenToClient(form.Handle, ref x, ref y);
+                PostMessage((FindControlAtPoint(form, new Point(x, y)) ?? form).Handle, message, wParam, lParam);
                 return IntPtr.Zero;
             }
             else if (message == Msg.WM_CONTEXTMENU)
