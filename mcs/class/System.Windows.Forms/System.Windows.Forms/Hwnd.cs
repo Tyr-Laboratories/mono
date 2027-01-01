@@ -154,30 +154,21 @@ namespace System.Windows.Forms
 
         internal static int Waiting => recorded.Count;
 
-        // the paint that goes on now
-        internal SKPictureRecorder recorder;
-
         // The client area as last played. Only the thread of PlayRecorded touches it, as the chip wants.
         private SKSurface chipSurface;
         private SKRect chipArea;
 
-        internal SKCanvas Record(int width, int height)
+        internal void EndRecord(SKPictureRecorder recorder)
         {
-            recorder = new SKPictureRecorder();
-            return recorder.BeginRecording(SKRect.Create(Math.Max(1, width), Math.Max(1, height)));
-        }
-
-        internal void EndRecord()
-        {
-            recorded.Enqueue((this, recorder.EndRecording()));
-            recorder.Dispose();
-            recorder = null;
+            using (recorder)
+                recorded.Enqueue((this, recorder.EndRecording()));
         }
 
         /// <summary>
         /// Draws what was painted since the last call onto the chip's surfaces. For the thread that owns
         /// Gpu alone, before it draws a frame. It takes the paints of hidden windows too, or they would
-        /// pile up.
+        /// pile up. XplatUIMine.PaintPending is set after a paint is recorded, so a host that waits for it
+        /// clears it before this call.
         /// </summary>
         public static void PlayRecorded()
         {
@@ -210,6 +201,7 @@ namespace System.Windows.Forms
             }
 
             chipSurface.Canvas.DrawPicture(picture);
+            DrawNeeded = true;
         }
 
         /// <summary>Whether the client area has been painted. For the thread that draws the frames.</summary>

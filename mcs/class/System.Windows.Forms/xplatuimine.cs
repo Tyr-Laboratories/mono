@@ -1591,8 +1591,9 @@ public class XplatUIMine : XplatUIDriver
 
             // draw into the window's retained surface, clipped to the invalid area; what is outside it
             // stays as last painted (this used to re-record the whole previous paint inside each new one)
-            var newcanvas = Hwnd.Gpu != null
-                ? paint_hwnd.Record(hwnd.ClientRect.Width, hwnd.ClientRect.Height)
+            var recorder = Hwnd.Gpu != null ? new SKPictureRecorder() : null;
+            var newcanvas = recorder != null
+                ? recorder.BeginRecording(SKRect.Create(Math.Max(1, hwnd.ClientRect.Width), Math.Max(1, hwnd.ClientRect.Height)))
                 : paint_hwnd.GetPaintSurface(hwnd.ClientRect.Width, hwnd.ClientRect.Height).Canvas;
             paint_hwnd.paintSaveCount = newcanvas.Save();
 
@@ -1610,7 +1611,7 @@ public class XplatUIMine : XplatUIDriver
             }
 
             dc = Graphics.FromCanvas(newcanvas);
-            paint_event = new PaintEventArgs(dc, invalid) { Tag = paint_hwnd };
+            paint_event = new PaintEventArgs(dc, invalid) { Tag = recorder };
 
             return paint_event;
         }
@@ -1654,9 +1655,9 @@ public class XplatUIMine : XplatUIDriver
             hwnd = Hwnd.ObjectFromHandle(handle);
         }
 
-        if (client && hwnd.recorder != null)
+        if (client && pevent.Tag is SKPictureRecorder recorder)
         {
-            hwnd.EndRecord();
+            hwnd.EndRecord(recorder);
         }
         else if (client)
         {
@@ -2938,7 +2939,9 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
     {
         Hwnd hwnd = Hwnd.ObjectFromHandle(handle);
 
-        var ctl = Control.FromHandle(hwnd.Handle);
+        // a window can close while the compositor asks where it is
+        if (hwnd == null)
+            return;
 
         var (x1, y1) = GetParent2(hwnd);
 
