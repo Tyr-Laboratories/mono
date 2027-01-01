@@ -56,17 +56,21 @@ namespace System.Windows.Forms
 		#endregion
 		
 		#region Internal Add/Remove Methods
+		// A host lists the forms on a thread of its own, under this lock too.
 		internal void Add (Form form)
 		{
-			if (base.InnerList.Contains (form))
-				return;
-			
-			base.InnerList.Add (form);
+			lock (base.InnerList.SyncRoot) {
+				if (base.InnerList.Contains (form))
+					return;
+
+				base.InnerList.Add (form);
+			}
 		}
 		
 		internal void Remove (Form form)
 		{
-			base.InnerList.Remove (form);
+			lock (base.InnerList.SyncRoot)
+				base.InnerList.Remove (form);
 		}
 		#endregion
 	}

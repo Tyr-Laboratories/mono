@@ -59,6 +59,25 @@ public class XplatUIMine : XplatUIDriver
 
     public override bool MouseWheelPresent => throw new NotImplementedException();
 
+    // The keys that are held, as of the message that was taken last from the queue.
+    static Keys modifier_keys;
+
+    public override Keys ModifierKeys => modifier_keys;
+
+    static void NoteModifier(Msg message, IntPtr key)
+    {
+        if (message != Msg.WM_KEYDOWN && message != Msg.WM_SYSKEYDOWN && message != Msg.WM_KEYUP && message != Msg.WM_SYSKEYUP)
+            return;
+        var modifier = (Keys)key.ToInt32() switch
+        {
+            Keys.ShiftKey => Keys.Shift, Keys.ControlKey => Keys.Control, Keys.Menu => Keys.Alt, _ => Keys.None
+        };
+        if (message == Msg.WM_KEYDOWN || message == Msg.WM_SYSKEYDOWN)
+            modifier_keys |= modifier;
+        else
+            modifier_keys &= ~modifier;
+    }
+
     public override MouseButtons MouseButtons
     {
         get { return mouse_state; }
@@ -1706,7 +1725,25 @@ public class XplatUIMine : XplatUIDriver
         //throw new NotImplementedException();
     }
 
-    public static bool PaintPending { get; set; }
+    static volatile bool paint_pending;
+
+    /// <summary>Set when a host has a frame to draw. It clears this before it takes the paints.</summary>
+    public static bool PaintPending
+    {
+        get { return paint_pending; }
+        set
+        {
+            var asked = value && !paint_pending;
+            paint_pending = value;
+            if (asked)
+                PaintAsked?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Called when PaintPending becomes set, on any thread, so that a host can sleep until then.
+    /// </summary>
+    public static Action PaintAsked;
 
     public static object paintlock = new object();
 
@@ -2620,6 +2657,7 @@ public class XplatUIMine : XplatUIDriver
                         msg.message = (Msg)xevent.ClientMessageEvent.ptr2.ToInt32();
                         msg.wParam = xevent.ClientMessageEvent.ptr3;
                         msg.lParam = xevent.ClientMessageEvent.ptr4;
+                        NoteModifier(msg.message, msg.wParam);
                         if (msg.message == (Msg)Msg.WM_QUIT)
                             return false;
                         else
