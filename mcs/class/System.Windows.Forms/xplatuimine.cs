@@ -1859,6 +1859,9 @@ public class XplatUIMine : XplatUIDriver
                 }
 
                 PerformNCCalc(hwnd);
+                // that exposes the border alone when there is one, and a tree does not paint itself when it grows
+                if (hwnd.WholeWindow != hwnd.ClientWindow)
+                    AddExpose(hwnd, true, 0, 0, hwnd.Width, hwnd.Height);
             }
         }
 
