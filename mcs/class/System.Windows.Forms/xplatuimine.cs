@@ -113,9 +113,14 @@ public class XplatUIMine : XplatUIDriver
 
     public override bool ThemesEnabled => _themesEnabled;
 
-    public override int VerticalScrollBarWidth => 30;
+#if LIBDESKTOP // for a mouse
+    const int ScrollBarSize = 16;
+#else // for a finger
+    const int ScrollBarSize = 30;
+#endif
+    public override int VerticalScrollBarWidth => ScrollBarSize;
 
-    public override int HorizontalScrollBarHeight => 30;
+    public override int HorizontalScrollBarHeight => ScrollBarSize;
 
     public override event EventHandler Idle;
 

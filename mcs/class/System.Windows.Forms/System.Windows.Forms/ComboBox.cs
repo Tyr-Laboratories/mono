@@ -543,7 +543,11 @@ namespace System.Windows.Forms
 					SizeF sz = TextRenderer.MeasureString ("The quick brown Fox", Font);
 					item_height = (int) sz.Height;
 				}
+#if LIBDESKTOP
+				return item_height;
+#else
 				return 30/*item_height*/;
+#endif
 			}
 			set {
 				if (value < 1)
