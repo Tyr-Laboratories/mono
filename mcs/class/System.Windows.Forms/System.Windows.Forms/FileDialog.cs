@@ -31,6 +31,7 @@
 
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Drawing;
@@ -2616,6 +2617,7 @@ namespace System.Windows.Forms
 			
 			BeginUpdate ();
 			
+			DeleteOldThumbnails ();
 			Items.Clear ();
 			SelectedItems.Clear ();
 			
@@ -2657,8 +2659,6 @@ namespace System.Windows.Forms
 
 		public void UpdateFileView (string custom_filter)
 		{
-			StopThumbnailCreation();
-
 			if (custom_filter != null) {
 				StringCollection custom_filters = new StringCollection ();
 				custom_filters.Add (custom_filter);
@@ -3071,44 +3071,54 @@ namespace System.Windows.Forms
 		{
 			private ThumbnailDelegate thumbnailDelegate;
 			private ListView control;
-			private readonly object lockobject = new object();
-			private bool stopped = false;
+			private readonly Dictionary<FSEntry, FileViewListViewItem> items = new Dictionary<FSEntry, FileViewListViewItem> ();
+			private volatile bool stopped = false;
 
 			public ThumbnailCreator(ThumbnailDelegate thumbnailDelegate, ListView listView)
 			{
 				this.thumbnailDelegate = thumbnailDelegate;
 				this.control = listView;
+				foreach (FileViewListViewItem fi in listView.Items)
+					if (fi.FSEntry.IsImageFile())
+						items[fi.FSEntry] = fi;
 			}
 
+			// Runs on a thread of its own, and never waits for the forms' thread. That one alone uses the
+			// items: it stops this before it drops them, and a thumbnail that comes later is dropped too.
 			public void MakeThumbnails()
 			{
-				foreach (var item in control.Items) {
-					var fi = item as FileViewListViewItem;
-					if (fi == null || fi.FSEntry == null || !fi.FSEntry.IsImageFile())
-						continue;
-					fi.FSEntry.SetImage();
+				foreach (var item in items) {
 					if (stopped)
 						return;
-					if (thumbnailDelegate != null) {
-						lock (lockobject) {
-							object[] objectArray = new object[1];
-							objectArray[0] = fi;
-							control.Invoke(thumbnailDelegate, objectArray);
-						}
+					var image = item.Key.MakeThumbnail();
+					if (image == null)
+						continue;
+					try {
+						control.BeginInvoke(new MethodInvoker(delegate {
+							if (stopped) {
+								image.Dispose();
+								return;
+							}
+							item.Key.SetThumbnail(image);
+							thumbnailDelegate(item.Value);
+						}));
+					} catch (InvalidOperationException) {
+						// the dialog is gone
+						image.Dispose();
+						return;
 					}
 				}
 			}
 
 			public void Stop()
 			{
-				lock (lockobject) {
-					stopped = true;
-				}
+				stopped = true;
 			}
 		}
 
 		private void DeleteOldThumbnails()
 		{
+			StopThumbnailCreation();
 			foreach (var item in Items) {
 				var fi = item as FileViewListViewItem;
 				if (fi == null || fi.FSEntry == null)
@@ -4674,19 +4684,22 @@ namespace System.Windows.Forms
 		internal Image Image { get; set; }
 		private bool fMustDisposeImage;
 
-		internal void SetImage()
+		internal Image MakeThumbnail()
 		{
 			try {
 				Image.GetThumbnailImageAbort myCallback = new Image.GetThumbnailImageAbort(ThumbnailCallback);
 				using (Bitmap myBitmap = new Bitmap(FullName))
-				{
-					this.Image = myBitmap.GetThumbnailImage(48, 48, myCallback, IntPtr.Zero);
-					fMustDisposeImage = true;
-				}
+					return myBitmap.GetThumbnailImage(48, 48, myCallback, IntPtr.Zero);
 			} catch (Exception) {
 				// cannot handle this image format?  not an image file?
-				this.Image = null;
+				return null;
 			}
+		}
+
+		internal void SetThumbnail(Image thumbnail)
+		{
+			this.Image = thumbnail;
+			fMustDisposeImage = true;
 		}
 
 		private bool ThumbnailCallback()
