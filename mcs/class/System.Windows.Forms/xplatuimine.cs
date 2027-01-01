@@ -2659,6 +2659,13 @@ public class XplatUIMine : XplatUIDriver
         {
             DriverDebug("GetMessage(): Got message {0} for non-existent or already destroyed window {1:X}", xevent.type,
                 xevent.AnyEvent.window.ToInt32());
+            if (xevent.type == XEventName.ClientMessage && xevent.ClientMessageEvent.message_type == (IntPtr)AsyncAtom)
+            {
+                var call = (GCHandle)xevent.ClientMessageEvent.ptr1;
+                XplatUIDriverSupport.DropAsyncMethod((AsyncMethodData)call.Target);
+                call.Free();
+            }
+
             goto ProcessNextMessage;
         }
 
@@ -3176,6 +3183,11 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
         XEvent xevent = new XEvent();
 
         hwnd = Hwnd.ObjectFromHandle(method.Handle);
+        if (hwnd == null)
+        {
+            XplatUIDriverSupport.DropAsyncMethod(method);
+            return;
+        }
 
         xevent.type = XEventName.ClientMessage;
         //xevent.ClientMessageEvent.display = DisplayHandle;
@@ -3183,9 +3195,6 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
         xevent.ClientMessageEvent.message_type = (IntPtr)AsyncAtom;
         xevent.ClientMessageEvent.format = 32;
         xevent.ClientMessageEvent.ptr1 = (IntPtr)GCHandle.Alloc(method);
-
-        if (hwnd == null)
-            return;
 
         hwnd.Queue.EnqueueLocked(xevent);
 

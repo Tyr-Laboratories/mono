@@ -510,6 +510,14 @@ namespace System.Windows.Forms {
 			}
 		}
 
+		// The window of the call is gone. Who waits for the call hears so, as on Windows when the control
+		// is gone too.
+		internal static void DropAsyncMethod (AsyncMethodData data)
+		{
+			if (data.Result != null)
+				data.Result.CompleteWithException (new ObjectDisposedException (typeof (Control).Name));
+		}
+
 		internal static void ExecuteClientMessage (GCHandle gchandle)
 		{
 			AsyncMethodData data = (AsyncMethodData) gchandle.Target;
