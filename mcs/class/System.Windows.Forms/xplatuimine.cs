@@ -810,6 +810,7 @@ public class XplatUIMine : XplatUIDriver
             }
 
             Raise(hwnd);
+            changes++;
             hwnd.mapped = true;
 
             if (f != null)
@@ -859,6 +860,7 @@ public class XplatUIMine : XplatUIDriver
                 //XUnmapWindow(DisplayHandle, hwnd.whole_window);
             }
 
+            changes++;
             hwnd.mapped = false;
 
             if (f != null)
@@ -1024,6 +1026,8 @@ public class XplatUIMine : XplatUIDriver
             DriverDebug("window {0:X} already destroyed", handle.ToInt32());
             return;
         }
+
+        changes++;
 
         DriverDebug("Destroying window {0}", XplatUI.Window(hwnd.client_window));
 
@@ -1547,6 +1551,7 @@ public class XplatUIMine : XplatUIDriver
         Hwnd hwnd;
 
         hwnd = Hwnd.ObjectFromHandle(handle);
+        changes++;
         hwnd.parent = Hwnd.ObjectFromHandle(parent);
 
         //lock (XlibLock)
@@ -1785,6 +1790,25 @@ public class XplatUIMine : XplatUIDriver
             if (asked)
                 PaintAsked?.Invoke();
         }
+    }
+
+    static volatile int changes, settled;
+
+    /// <summary>Counts up with each window that is shown, hidden, moved to another one or closed.</summary>
+    public static int Changes => changes;
+
+    /// <summary>
+    /// True from such a change until the forms take their next message. Until then a page that opens is there in
+    /// part only, and a host shows its last frame.
+    /// </summary>
+    public static bool Changing => changes != settled;
+
+    static void Settle()
+    {
+        if (changes == settled)
+            return;
+        settled = changes;
+        PaintPending = true;
     }
 
     /// <summary>
@@ -2393,6 +2417,8 @@ public class XplatUIMine : XplatUIDriver
         XEventQueue queue = (XEventQueue)queue_id;
         bool pending;
 
+        Settle();
+
         if ((flags & (uint)PeekMessageFlags.PM_REMOVE) == 0)
         {
             throw new NotImplementedException("PeekMessage PM_NOREMOVE is not implemented yet");    // FIXME - Implement PM_NOREMOVE flag
@@ -2552,6 +2578,8 @@ public class XplatUIMine : XplatUIDriver
         XEvent xevent;
         bool client;
         Hwnd hwnd;
+
+        Settle();
 
     ProcessNextMessage:
 
