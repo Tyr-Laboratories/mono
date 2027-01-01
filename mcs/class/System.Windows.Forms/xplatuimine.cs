@@ -1565,7 +1565,17 @@ public class XplatUIMine : XplatUIDriver
             Region clip_region = new Region();
             clip_region.MakeEmpty();
 
-            foreach (Rectangle r in hwnd.ClipRectangles)
+            // Take the areas and the mark at once. An area that is added later queues the window again.
+            Rectangle[] areas;
+            Rectangle invalid;
+            lock (hwnd.expose_lock)
+            {
+                areas = hwnd.ClipRectangles;
+                invalid = hwnd.Invalid;
+                hwnd.ClearInvalidArea();
+            }
+
+            foreach (Rectangle r in areas)
             {
                 /* Expand the region slightly.
                  * See bug 464464.
@@ -1599,10 +1609,7 @@ public class XplatUIMine : XplatUIDriver
             }
 
             dc = Graphics.FromCanvas(newcanvas);
-            paint_event = new PaintEventArgs(dc, hwnd.Invalid) { Tag = paint_hwnd };
-            hwnd.expose_pending = false;
-
-            hwnd.ClearInvalidArea();
+            paint_event = new PaintEventArgs(dc, invalid) { Tag = paint_hwnd };
 
             return paint_event;
         }
@@ -1613,19 +1620,22 @@ public class XplatUIMine : XplatUIDriver
             var newcanvas = pic.BeginRecording(SKRect.Empty);
             dc = Graphics.FromCanvas(newcanvas);
 
-            if (!hwnd.nc_invalid.IsEmpty)
+            Rectangle invalid;
+            lock (hwnd.expose_lock)
             {
-                dc.SetClip(hwnd.nc_invalid);
-                paint_event = new PaintEventArgs(dc, hwnd.nc_invalid) { Tag = pic };
+                invalid = hwnd.nc_invalid;
+                hwnd.ClearNcInvalidArea();
+            }
+
+            if (!invalid.IsEmpty)
+            {
+                dc.SetClip(invalid);
+                paint_event = new PaintEventArgs(dc, invalid) { Tag = pic };
             }
             else
             {
                 paint_event = new PaintEventArgs(dc, new Rectangle(0, 0, hwnd.width, hwnd.height)) { Tag = pic };
             }
-            hwnd.nc_expose_pending = false;
-
-            hwnd.ClearNcInvalidArea();
-
             return paint_event;
         }
     }
@@ -1905,29 +1915,28 @@ public class XplatUIMine : XplatUIDriver
             height = hwnd.height - y;
         }
 
-        if (client)
+        // The area, its mark and its place in the queue go together, as does their taking in
+        // PaintEventStart and XEventQueue. Each mark queues the window, whatever the other one says:
+        // the queue may have given its entry out already while that mark is still set.
+        lock (hwnd.expose_lock)
         {
-            hwnd.AddInvalidArea(x, y, width, height);
-            if (!hwnd.expose_pending)
+            if (client)
             {
-                if (!hwnd.nc_expose_pending)
-                {
-                    hwnd.Queue.Paint.Enqueue(hwnd);
-                }
-                hwnd.expose_pending = true;
-            }
-        }
-        else
-        {
-            hwnd.AddNcInvalidArea(x, y, width, height);
-
-            if (!hwnd.nc_expose_pending)
-            {
+                hwnd.AddInvalidArea(x, y, width, height);
                 if (!hwnd.expose_pending)
                 {
+                    hwnd.expose_pending = true;
                     hwnd.Queue.Paint.Enqueue(hwnd);
                 }
-                hwnd.nc_expose_pending = true;
+            }
+            else
+            {
+                hwnd.AddNcInvalidArea(x, y, width, height);
+                if (!hwnd.nc_expose_pending)
+                {
+                    hwnd.nc_expose_pending = true;
+                    hwnd.Queue.Paint.Enqueue(hwnd);
+                }
             }
         }
     }
@@ -2069,17 +2078,7 @@ public class XplatUIMine : XplatUIDriver
                 }
 
             case Msg.WM_NCPAINT:
-                {
-                    Hwnd hwnd;
-
-                    hwnd = Hwnd.GetObjectFromWindow(msg.HWnd);
-                    if (hwnd != null)
-                    {
-                        hwnd.nc_expose_pending = false;
-                    }
-
-                    return IntPtr.Zero;
-                }
+                return IntPtr.Zero;
 
             case Msg.WM_NCCALCSIZE:
                 {
@@ -2618,18 +2617,22 @@ public class XplatUIMine : XplatUIDriver
                 }
             case XEventName.Expose:
                 {
-                    if (!hwnd.Mapped)
+                    // under the lock, or a window mapped meanwhile loses the mark of its first repaint
+                    lock (hwnd.expose_lock)
                     {
-                        if (client)
+                        if (!hwnd.Mapped)
                         {
-                            hwnd.expose_pending = false;
-                        }
-                        else
-                        {
-                            hwnd.nc_expose_pending = false;
-                        }
+                            if (client)
+                            {
+                                hwnd.expose_pending = false;
+                            }
+                            else
+                            {
+                                hwnd.nc_expose_pending = false;
+                            }
 
-                        goto ProcessNextMessage;
+                            goto ProcessNextMessage;
+                        }
                     }
 
                     if (client)
@@ -2646,7 +2649,8 @@ public class XplatUIMine : XplatUIDriver
                             goto ProcessNextMessage;
                         }
 
-                        hwnd.nc_expose_pending = false;
+                        lock (hwnd.expose_lock)
+                            hwnd.nc_expose_pending = false;
                         try
                         {
                             DrawWindowBorder(hwnd);
@@ -3239,30 +3243,33 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
 
         hwnd = Hwnd.ObjectFromHandle(handle);
 
-        Rectangle r = Rectangle.Intersect(hwnd.Invalid, area);
-        if (!r.IsEmpty)
+        lock (hwnd.expose_lock)
         {
-            /* We have an invalid area in the window we're scrolling. 
-               Adjust our stored invalid rectangle to to match the scrolled amount */
-
-            r.X += XAmount;
-            r.Y += YAmount;
-
-            if (r.X < 0)
+            Rectangle r = Rectangle.Intersect(hwnd.Invalid, area);
+            if (!r.IsEmpty)
             {
-                r.Width += r.X;
-                r.X = 0;
-            }
+                /* We have an invalid area in the window we're scrolling. 
+                   Adjust our stored invalid rectangle to to match the scrolled amount */
 
-            if (r.Y < 0)
-            {
-                r.Height += r.Y;
-                r.Y = 0;
-            }
+                r.X += XAmount;
+                r.Y += YAmount;
 
-            if (area.Contains(hwnd.Invalid))
-                hwnd.ClearInvalidArea();
-            hwnd.AddInvalidArea(r);
+                if (r.X < 0)
+                {
+                    r.Width += r.X;
+                    r.X = 0;
+                }
+
+                if (r.Y < 0)
+                {
+                    r.Height += r.Y;
+                    r.Y = 0;
+                }
+
+                if (area.Contains(hwnd.Invalid))
+                    hwnd.ClearInvalidArea();
+                hwnd.AddInvalidArea(r);
+            }
         }
 
         gc_values = new XGCValues();

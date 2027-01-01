@@ -131,6 +131,8 @@ namespace System.Windows.Forms
 
         // locks for some operations (used in XplatUIX11.cs)
         internal object configure_lock = new object ();
+		// guards the invalid areas, their marks and the window's place in the paint queue. It is
+		// taken before the queue's own lock, and never held while anything paints.
 		public object expose_lock = new object ();
         private SKImage _hwndbmp;
         private SKImage _hwndbmpNc;

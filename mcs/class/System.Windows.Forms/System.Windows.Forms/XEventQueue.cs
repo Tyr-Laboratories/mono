@@ -196,17 +196,19 @@ namespace System.Windows.Forms {
 				owner?.Wake ();
 			}
 
+			// A window's expose_lock is always taken before the lock of hwnds.
 			public void Remove(Hwnd hwnd) {
-				if (!hwnd.expose_pending && !hwnd.nc_expose_pending) {
-					lock (hwnds) {
-						hwnds.Remove (hwnd);
+				lock (hwnd.expose_lock) {
+					if (!hwnd.expose_pending && !hwnd.nc_expose_pending) {
+						lock (hwnds) {
+							hwnds.Remove (hwnd);
+						}
 					}
 				}
 			}
 
 			public XEvent Dequeue () {
 				Hwnd		hwnd;
-				IEnumerator	next;
 
 				lock (hwnds) {
 					if (hwnds.Count == 0) {
@@ -214,14 +216,17 @@ namespace System.Windows.Forms {
 						return xevent;
 					}
 
-					next = hwnds.GetEnumerator ();
-					next.MoveNext ();
-					hwnd = (Hwnd)next.Current;
+					hwnd = (Hwnd)hwnds[0];
+				}
 
+				// the window's marks and its place in the queue change together
+				lock (hwnd.expose_lock) {
 					// We only remove the event from the queue if we have one expose left since
 					// a single 'entry in our queue may be for both NC and Client exposed
 					if (!(hwnd.nc_expose_pending && hwnd.expose_pending)) {
-						hwnds.Remove (hwnd);
+						lock (hwnds) {
+							hwnds.Remove (hwnd);
+						}
 					}
 					if (hwnd.expose_pending) {
 						xevent.ExposeEvent.window = hwnd.client_window;
