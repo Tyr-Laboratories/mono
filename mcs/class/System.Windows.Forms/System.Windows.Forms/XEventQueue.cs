@@ -189,9 +189,11 @@ namespace System.Windows.Forms {
 				}
 			}
 
+			// A window waits once, however many marks it has: Dequeue keeps its entry while both are set.
 			public void Enqueue (Hwnd hwnd) {
 				lock (hwnds) {
-					hwnds.Add (hwnd);
+					if (!hwnds.Contains (hwnd))
+						hwnds.Add (hwnd);
 				}
 				owner?.Wake ();
 			}
