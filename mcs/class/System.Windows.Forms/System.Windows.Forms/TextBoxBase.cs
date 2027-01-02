@@ -2419,6 +2419,10 @@ namespace System.Windows.Forms
 				return false;
 			}
 
+			// A box of one line takes the first line alone, as on Windows. A second one would not be seen.
+			if (!document.multiline && s != null)
+				s = s.Split ('\r', '\n') [0];
+
 			if (!obey_length) {
 				document.undo.BeginUserAction (Locale.GetText ("Paste"));
 				this.SelectedText = s;
