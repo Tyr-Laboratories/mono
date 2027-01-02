@@ -54,7 +54,8 @@ namespace System.Windows.Forms {
 			xqueue = new Queue<XEvent> (InitialXEventSize);
 			lqueue = new Queue<XEvent> (InitialLXEventSize);
 			paint = new PaintQueue(InitialPaintSize, this);
-			timer_list = new ArrayList ();
+			// another thread can stop a timer
+			timer_list = ArrayList.Synchronized (new ArrayList ());
 			this.thread = thread;
 			this.dispatch_idle = true;
 		}

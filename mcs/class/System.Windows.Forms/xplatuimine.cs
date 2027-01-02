@@ -2081,7 +2081,7 @@ public class XplatUIMine : XplatUIDriver
         Raise(hwnd);
 
         XEventQueue q = null;
-        lock (unattached_timer_list)
+        lock (unattached_timer_list.SyncRoot)
         {
             foreach (Timer t in unattached_timer_list)
             {
@@ -2517,14 +2517,20 @@ public class XplatUIMine : XplatUIDriver
 
     const int IdleWaitMilliseconds = 30;
 
+    // The timer at this place, or null behind the last one. Another thread can take one out between two calls.
+    static Timer TimerAt(ArrayList timers, int i)
+    {
+        lock (timers.SyncRoot)
+            return i < timers.Count ? (Timer)timers[i] : null;
+    }
+
     // time until the earliest enabled timer is due, capped at IdleWaitMilliseconds
     static int MillisecondsToNextTimer(ArrayList timers)
     {
         long wait = IdleWaitMilliseconds;
         var now = Timer.StopWatchNowMilliseconds;
-        for (int i = 0; i < timers.Count; i++)
+        for (int i = 0; TimerAt(timers, i) is { } timer; i++)
         {
-            var timer = (Timer)timers[i];
             if (timer.Enabled && !timer.Busy)
                 wait = Math.Min(wait, timer.Expires - now);
         }
@@ -2533,19 +2539,8 @@ public class XplatUIMine : XplatUIDriver
 
     void CheckTimers(ArrayList timers, long now)
     {
-        int count;
-
-        count = timers.Count;
-
-        if (count == 0)
-            return;
-
-        for (int i = 0; i < timers.Count; i++)
+        for (int i = 0; TimerAt(timers, i) is { } timer; i++)
         {
-            Timer timer;
-
-            timer = (Timer)timers[i];
-
             if (timer.Enabled && timer.Expires <= now && !timer.Busy)
             {
                 // Timer ticks:
@@ -3222,21 +3217,12 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
 
     public override void KillTimer(Timer timer)
     {
-        XEventQueue queue = (XEventQueue)MessageQueues[timer.thread];
-
-        if (queue == null)
+        // It waits for a window, or a queue has it, and Activate takes it from the one to the other.
+        lock (unattached_timer_list.SyncRoot)
         {
-            // This isn't really an error, MS doesn't start the timer if
-            // it has no assosciated queue. In this case, remove the timer
-            // from the list of unattached timers (if it was enabled).
-            lock (unattached_timer_list)
-            {
-                if (unattached_timer_list.Contains(timer))
-                    unattached_timer_list.Remove(timer);
-            }
-            return;
+            unattached_timer_list.Remove(timer);
+            ((XEventQueue)MessageQueues[timer.thread])?.timer_list.Remove(timer);
         }
-        queue.timer_list.Remove(timer);
     }
     static CaretStruct	Caret;	
     public override void CreateCaret(IntPtr handle, int width, int height)
