@@ -3225,6 +3225,7 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
         }
     }
     static CaretStruct	Caret;	
+    static Color caret_color;
     public override void CreateCaret(IntPtr handle, int width, int height)
     {
         XGCValues	gc_values;
@@ -3240,6 +3241,7 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
         Caret.Window = hwnd.client_window;
         Caret.Width = width;
         Caret.Height = height;
+        caret_color = Control.FromHandle(handle)?.ForeColor ?? Color.Black;
         Caret.Visible = false;
         Caret.On = false;
     }
@@ -3306,27 +3308,33 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
     }
 
     /// <summary>
-    /// Where the host draws the text cursor in this frame. False while it is not to be seen.
+    /// Where the host draws the text cursor in this frame, in the colour of its text. False while it is not to be seen.
     /// </summary>
-    public static bool TextCursor(out Rectangle onScreen)
+    public static bool TextCursor(out Rectangle onScreen, out Color color)
     {
         var caret = Caret;
-        onScreen = new Rectangle(caret.X, caret.Y, caret.Width, caret.Height);
-        var window = caret.On ? Hwnd.ObjectFromHandle(caret.Hwnd) : null;
+        color = caret_color;
+        onScreen = caret.On ? SeenPart(caret.Hwnd, new Rectangle(caret.X, caret.Y, caret.Width, caret.Height)) : Rectangle.Empty;
+        return !onScreen.IsEmpty;
+    }
+
+    // Where a part of a window is on the screen, without what is not seen of it, as when it is scrolled out of a panel.
+    static Rectangle SeenPart(IntPtr hwnd, Rectangle part)
+    {
+        var window = Hwnd.ObjectFromHandle(hwnd);
         if (window == null || !window.Mapped || !window.Visible)
-            return false;
+            return Rectangle.Empty;
 
         int x = 0, y = 0;
-        GetInstance().ClientToScreen(caret.Hwnd, ref x, ref y);
-        onScreen.Offset(x, y);
-        // not over others, when its box is scrolled out of a panel
+        GetInstance().ClientToScreen(hwnd, ref x, ref y);
+        part.Offset(x, y);
         for (; window != null; window = window.parent)
         {
             x = y = 0;
             GetInstance().ClientToScreen(window.client_window, ref x, ref y);
-            onScreen.Intersect(new Rectangle(x, y, window.ClientRect.Width, window.ClientRect.Height));
+            part.Intersect(new Rectangle(x, y, window.ClientRect.Width, window.ClientRect.Height));
         }
-        return onScreen.Width > 0 && onScreen.Height > 0;
+        return part.Width > 0 && part.Height > 0 ? part : Rectangle.Empty;
     }
     public override IntPtr GetFocus()
     {
@@ -3678,9 +3686,31 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
         throw new NotImplementedException();
     }
 
+    sealed class Line
+    {
+        public IntPtr Hwnd;
+        public Rectangle At;
+    }
+
+    // the last one that a control drew while the mouse drags something
+    static Line dragged;
+
     public override void DrawReversibleRectangle(IntPtr handle, Rectangle rect, int line_width)
     {
-        //throw new NotImplementedException();
+        // A control draws the line once more where it is, which takes it away, and then where it goes. So the last
+        // one counts, until the button is let go. One that it takes away after that is not to come back.
+        dragged = mouse_state == MouseButtons.None ? null : new Line { Hwnd = handle, At = rect };
+        PaintPending = true;
+    }
+
+    /// <summary>
+    /// Where the host draws the line of what is dragged, as a splitter. False while there is none.
+    /// </summary>
+    public static bool DraggedLine(out Rectangle onScreen)
+    {
+        var line = dragged;
+        onScreen = line == null ? Rectangle.Empty : SeenPart(line.Hwnd, line.At);
+        return !onScreen.IsEmpty;
     }
 
     public override void FillReversibleRectangle(Rectangle rectangle, Color backColor)
@@ -4041,33 +4071,14 @@ public override void ScreenToClient(IntPtr handle, ref int x, ref int y)
                     }
                 }
 
-                if (message == Msg.WM_LBUTTONDOWN)
-                {
-                    mouse_state = Control.FromParamToMouseButtons((int)wParam.ToInt32());
-                }
+                // a press, a release or a double click of one of the three
+                if (message >= Msg.WM_LBUTTONDOWN && message <= Msg.WM_MBUTTONDBLCLK)
+                    mouse_state = Control.FromParamToMouseButtons(wParam.ToInt32());
                 if (message == Msg.WM_LBUTTONUP)
                 {
-                    mouse_state = Control.FromParamToMouseButtons((int)wParam.ToInt32());
+                    dragged = null;
+                    PaintPending = true;
                 }
-
-                if (message == Msg.WM_RBUTTONDOWN )
-                {
-                    mouse_state = Control.FromParamToMouseButtons((int)wParam.ToInt32());
-                }     
-                if ( message == Msg.WM_RBUTTONUP)
-                {
-                    mouse_state = Control.FromParamToMouseButtons((int)wParam.ToInt32());
-                }
-
-                if (message == Msg.WM_MBUTTONDOWN )
-                {
-                    mouse_state = Control.FromParamToMouseButtons((int)wParam.ToInt32());
-                }  
-                if (message == Msg.WM_MBUTTONUP)
-                {
-                    mouse_state = Control.FromParamToMouseButtons((int)wParam.ToInt32());
-                }
-
 
                 if (hwnd != prev_mouse_hwnd && message == Msg.WM_MOUSEMOVE)
                 {
